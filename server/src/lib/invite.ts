@@ -38,7 +38,7 @@ export function hasInvite(cookieHeader: string | undefined): boolean {
 }
 
 /** Only same-site paths, so the form can't be used as an open redirect. */
-function safeNext(v: unknown): string {
+export function safeNext(v: unknown): string {
   const s = typeof v === 'string' ? v : '';
   return s.startsWith('/') && !s.startsWith('//') && !s.startsWith('/\\') && !s.startsWith('/invite') ? s.slice(0, 300) : '/';
 }

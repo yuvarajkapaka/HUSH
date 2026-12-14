@@ -61,6 +61,8 @@ class AudioEngine {
   private analyser: AnalyserNode | null = null;
   private filters: BiquadFilterNode[] = [];
   private compressor: DynamicsCompressorNode | null = null;
+  /** Last stage before the speakers: used for gentle fades. */
+  private master: GainNode | null = null;
   private eq: EqSettings = loadEq();
   private currentId: string | null = null;
   private offline: OfflineSource | null = null;
@@ -148,12 +150,52 @@ class AudioEngine {
       await this.loading;
       if (!this.wantPlay) return; // paused while the song was loading
     }
+    // Ease in from silence rather than cutting in (only when actually starting from a stop).
+    const fade = this.el.paused && !!this.master && !!this.ctx;
+    if (fade && this.master && this.ctx) {
+      const g = this.master.gain;
+      g.cancelScheduledValues(this.ctx.currentTime);
+      g.setValueAtTime(0.0001, this.ctx.currentTime);
+    }
     try {
       await this.el.play();
+      if (fade) this.rampTo(1, 0.25);
     } catch (e) {
+      if (fade) this.rampTo(1, 0);
       // AbortError just means a newer load() interrupted this play() — not a failure.
       if (!(e instanceof DOMException && e.name === 'AbortError')) throw e;
     }
+  }
+
+  private rampTo(value: number, seconds: number): void {
+    if (!this.master || !this.ctx) return;
+    const g = this.master.gain;
+    const now = this.ctx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(Math.max(0.0001, g.value), now);
+    if (seconds <= 0) g.setValueAtTime(value, now);
+    else g.linearRampToValueAtTime(value, now + seconds);
+  }
+
+  /** Slowly fades to silence, pauses, then restores the volume (used by the sleep timer). */
+  async fadeOutAndPause(seconds = 8): Promise<void> {
+    if (this.master) {
+      this.rampTo(0.0001, seconds);
+      await new Promise((r) => setTimeout(r, seconds * 1000));
+    } else {
+      // No Web Audio (iOS): step the element volume where the browser allows it.
+      const start = this.el.volume;
+      const steps = 20;
+      for (let i = 1; i <= steps; i++) {
+        await new Promise((r) => setTimeout(r, (seconds * 1000) / steps));
+        this.el.volume = start * (1 - i / steps);
+      }
+      this.pause();
+      this.el.volume = start;
+      return;
+    }
+    this.pause();
+    this.rampTo(1, 0);
   }
 
   pause(): void {
@@ -224,7 +266,9 @@ class AudioEngine {
         node.connect(f);
         node = f;
       }
-      this.analyser.connect(ctx.destination);
+      this.master = ctx.createGain();
+      this.analyser.connect(this.master);
+      this.master.connect(ctx.destination);
       this.wireOutput();
     } catch {
       this.ctx = null;

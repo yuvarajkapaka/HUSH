@@ -7,8 +7,13 @@ import './index.css';
 
 // Dev-only handles for debugging sync from the console; stripped from production builds.
 if (import.meta.env.DEV) {
-  void Promise.all([import('./audio/audioEngine.ts'), import('./stores/jamStore.ts'), import('./stores/playerStore.ts')]).then(
-    ([a, j, p]) => Object.assign(window, { __hush: { audioEngine: a.audioEngine, useJam: j.useJam, usePlayer: p.usePlayer } }),
+  void Promise.all([
+    import('./audio/audioEngine.ts'),
+    import('./stores/jamStore.ts'),
+    import('./stores/playerStore.ts'),
+    import('./stores/sleepStore.ts'),
+  ]).then(([a, j, p, z]) =>
+    Object.assign(window, { __hush: { audioEngine: a.audioEngine, useJam: j.useJam, usePlayer: p.usePlayer, useSleep: z.useSleep } }),
   );
 }
 

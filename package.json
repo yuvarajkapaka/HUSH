@@ -2,7 +2,7 @@
   "name": "hush",
   "private": true,
   "version": "0.1.0",
-  "description": "Hush \u2014 ad-free music with friends, synced.",
+  "description": "Hush — ad-free music with friends, synced.",
   "workspaces": [
     "shared",
     "server",
@@ -14,6 +14,7 @@
     "start": "npm run start -w server",
     "serve": "npm run build && npm start",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
+    "test": "npm test -w server",
     "db:migrate": "npm run db:migrate -w server",
     "setup": "npm install && npm run db:migrate",
     "update:ytdlp": "python -m pip install -U \"yt-dlp[default]\""

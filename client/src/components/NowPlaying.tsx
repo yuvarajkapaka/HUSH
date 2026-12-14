@@ -6,7 +6,10 @@ import { AccentGlow } from './AccentGlow.tsx';
 import { Artwork } from './Artwork.tsx';
 import { BottomSheet } from './BottomSheet.tsx';
 import { EqSheet } from './EqSheet.tsx';
-import { ChevronDownIcon, NextIcon, PrevIcon, QueueIcon, RepeatIcon, RepeatOneIcon, ShuffleIcon, SlidersIcon } from './icons.tsx';
+import { ChevronDownIcon, MoonIcon, NextIcon, PrevIcon, QueueIcon, RepeatIcon, RepeatOneIcon, ShuffleIcon, SlidersIcon } from './icons.tsx';
+import { minutesLeft, SleepSheet } from './SleepSheet.tsx';
+import { useSleep } from '../stores/sleepStore.ts';
+import { isRemote } from '../stores/playerStore.ts';
 import { LyricsView } from './LyricsView.tsx';
 import { LikeButton } from './LikeButton.tsx';
 import { PlayPauseButton } from './PlayPauseButton.tsx';
@@ -28,6 +31,10 @@ export function NowPlaying() {
   const drag = useDragControls();
   const [view, setView] = useState<'art' | 'lyrics'>('art');
   const [eqOpen, setEqOpen] = useState(false);
+  const [sleepOpen, setSleepOpen] = useState(false);
+  const sleepEndsAt = useSleep((s) => s.endsAt);
+  const sleepEndOfSong = useSleep((s) => s.endOfSong);
+  const sleeping = sleepEndsAt !== null || sleepEndOfSong;
   const reduced = useReducedMotion();
   // A gentle 0–3.5% swell on strong bass hits.
   const artScale = useTransform(beat, [0, 1], [1, reduced ? 1 : 1.035]);
@@ -81,6 +88,17 @@ export function NowPlaying() {
           ))}
         </div>
         <div className="flex">
+          {!isRemote() && (
+            <button
+              type="button"
+              aria-label={sleeping ? `Sleep timer on${sleepEndsAt ? `, ${minutesLeft(sleepEndsAt)} minutes left` : ', end of song'}` : 'Sleep timer'}
+              onClick={() => setSleepOpen(true)}
+              className={`relative grid h-11 w-10 place-items-center ${sleeping ? 'text-accent' : 'text-text'}`}
+            >
+              <MoonIcon size={21} />
+              {sleeping && <span className="absolute top-2 right-1.5 h-1.5 w-1.5 rounded-full bg-accent" />}
+            </button>
+          )}
           <button type="button" aria-label="Sound and EQ" onClick={() => setEqOpen(true)} className="grid h-11 w-10 place-items-center text-text">
             <SlidersIcon size={22} />
           </button>
@@ -176,6 +194,7 @@ export function NowPlaying() {
         <QueueList />
       </BottomSheet>
       <EqSheet open={eqOpen} onClose={() => setEqOpen(false)} />
+      <SleepSheet open={sleepOpen} onClose={() => setSleepOpen(false)} />
     </motion.section>
   );
 }

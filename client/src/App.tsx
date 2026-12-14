@@ -9,6 +9,7 @@ import { TabBar } from './components/TabBar.tsx';
 import { Toast } from './components/Toast.tsx';
 import { TrackSheet } from './components/TrackSheet.tsx';
 import { useAccentSync } from './hooks/useAccentSync.ts';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts.ts';
 import { AlbumScreen } from './screens/AlbumScreen.tsx';
 import { HomeScreen } from './screens/HomeScreen.tsx';
 import { JamLanding } from './screens/JamLanding.tsx';
@@ -33,6 +34,7 @@ export function App() {
   useEffect(() => installMediaSession(), []);
   useEffect(() => void useDownloads.getState().load().catch(() => {}), []);
   useAccentSync();
+  useKeyboardShortcuts();
 
   useEffect(() => {
     if (!user) return;

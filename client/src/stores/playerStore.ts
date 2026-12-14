@@ -3,6 +3,7 @@ import { isResolved, sameTrack, type Track } from '@hush/shared';
 import { api } from '../api/client.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
 import { ensureResolved } from '../lib/resolve.ts';
+import { consumeEndOfSong } from './sleepStore.ts';
 import { useUi } from './uiStore.ts';
 
 export type RepeatMode = 'off' | 'all' | 'one';
@@ -340,7 +341,10 @@ audioEngine.on('durationchange', () => {
 audioEngine.on('playing', () => usePlayer.setState({ isBuffering: false, isPlaying: true }));
 audioEngine.on('waiting', () => usePlayer.setState({ isBuffering: true }));
 audioEngine.on('pause', () => usePlayer.setState({ isPlaying: false }));
-audioEngine.on('ended', () => usePlayer.getState().next(true));
+audioEngine.on('ended', () => {
+  if (!isRemote() && consumeEndOfSong()) return; // sleep timer: stop here
+  usePlayer.getState().next(true);
+});
 audioEngine.on('error', () => {
   if (!audioEngine.videoId) return;
   usePlayer.setState({ isBuffering: false, isPlaying: false, error: "This song couldn't be loaded" });
