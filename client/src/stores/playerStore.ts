@@ -1,0 +1,291 @@
+import { create } from 'zustand';
+import type { Track } from '@hush/shared';
+import { api } from '../api/client.ts';
+import { audioEngine } from '../audio/audioEngine.ts';
+
+export type RepeatMode = 'off' | 'all' | 'one';
+
+/** Queue entries carry their own id so the same song can appear twice (and Reorder keys stay stable). */
+export interface QueueEntry {
+  uid: string;
+  track: Track;
+}
+
+/**
+ * When a Jam room is active, transport controls go to the room instead of the local queue.
+ * The Jam module installs this; solo playback leaves it null.
+ */
+export interface RemoteController {
+  togglePlay(): void;
+  next(): void;
+  previous(): void;
+  seek(sec: number): void;
+  playNow(track: Track): void;
+  addToQueue(track: Track): void;
+}
+
+let remote: RemoteController | null = null;
+export function setRemoteController(c: RemoteController | null): void {
+  remote = c;
+}
+
+interface PlayerState {
+  queue: QueueEntry[];
+  /** Order before shuffling, used to restore it. */
+  original: QueueEntry[];
+  index: number;
+  isPlaying: boolean;
+  isBuffering: boolean;
+  position: number;
+  duration: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  nowPlayingOpen: boolean;
+  queueOpen: boolean;
+  error: string | null;
+
+  playTracks(tracks: Track[], startIndex?: number): void;
+  playTrack(track: Track): void;
+  togglePlay(): void;
+  next(auto?: boolean): void;
+  previous(): void;
+  seek(sec: number): void;
+  jumpTo(uid: string): void;
+  toggleShuffle(): void;
+  cycleRepeat(): void;
+  addToQueue(track: Track): void;
+  playNext(track: Track): void;
+  removeFromQueue(uid: string): void;
+  reorderUpcoming(upcoming: QueueEntry[]): void;
+  setNowPlayingOpen(open: boolean): void;
+  setQueueOpen(open: boolean): void;
+}
+
+let uidCounter = 0;
+const entry = (track: Track): QueueEntry => ({ uid: `q${++uidCounter}`, track });
+
+function shuffled<T>(items: T[]): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j] as T, a[i] as T];
+  }
+  return a;
+}
+
+export const currentTrack = (s: Pick<PlayerState, 'queue' | 'index'>): Track | null => s.queue[s.index]?.track ?? null;
+
+export const usePlayer = create<PlayerState>()((set, get) => {
+  /** Loads queue[index] into the engine and starts it. */
+  const start = (index: number, autoplay = true) => {
+    const track = get().queue[index]?.track;
+    if (!track) return;
+    prefetchedFor = null;
+    set({ index, position: 0, duration: track.durationSec, isBuffering: true, error: null, isPlaying: autoplay });
+    audioEngine.load(track.videoId);
+    if (autoplay) void audioEngine.play().catch(() => set({ isPlaying: false, isBuffering: false }));
+    void api.recordPlay(track).catch(() => {});
+  };
+
+  /** Appends "radio" songs from YouTube Music's up-next when the queue runs dry. */
+  const extendWithRadio = async (seed: Track): Promise<boolean> => {
+    try {
+      const known = new Set(get().queue.map((e) => e.track.videoId));
+      const more = (await api.upNext(seed.videoId)).filter((t) => !known.has(t.videoId)).slice(0, 25);
+      if (!more.length) return false;
+      const entries = more.map(entry);
+      set((s) => ({ queue: [...s.queue, ...entries], original: [...s.original, ...entries] }));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  return {
+    queue: [],
+    original: [],
+    index: 0,
+    isPlaying: false,
+    isBuffering: false,
+    position: 0,
+    duration: 0,
+    shuffle: false,
+    repeat: 'off',
+    nowPlayingOpen: false,
+    queueOpen: false,
+    error: null,
+
+    playTracks(tracks, startIndex = 0) {
+      if (!tracks.length) return;
+      if (remote) {
+        const first = tracks[startIndex];
+        if (first) remote.playNow(first);
+        for (const t of tracks.slice(startIndex + 1)) remote.addToQueue(t);
+        return;
+      }
+      const entries = tracks.map(entry);
+      const first = entries[startIndex] as QueueEntry;
+      const rest = entries.filter((_, i) => i !== startIndex);
+      const queue = get().shuffle ? [first, ...shuffled(rest)] : entries;
+      set({ original: entries, queue });
+      start(get().shuffle ? 0 : startIndex);
+    },
+
+    playTrack(track) {
+      if (remote) {
+        remote.playNow(track);
+        return;
+      }
+      get().playTracks([track]);
+      void extendWithRadio(track);
+    },
+
+    togglePlay() {
+      if (remote) return remote.togglePlay();
+      const s = get();
+      if (!currentTrack(s)) return;
+      if (audioEngine.paused) {
+        if (!audioEngine.videoId) start(s.index);
+        else {
+          set({ isPlaying: true });
+          void audioEngine.play().catch(() => set({ isPlaying: false }));
+        }
+      } else {
+        set({ isPlaying: false });
+        audioEngine.pause();
+      }
+    },
+
+    next(auto = false) {
+      if (remote && !auto) return remote.next();
+      if (remote) return; // in a Jam the server decides what plays next
+      const s = get();
+      if (auto && s.repeat === 'one') {
+        audioEngine.seek(0);
+        void audioEngine.play();
+        return;
+      }
+      if (s.index < s.queue.length - 1) return start(s.index + 1);
+      if (s.repeat === 'all' && s.queue.length) return start(0);
+      const seed = currentTrack(s);
+      if (!seed) return;
+      void extendWithRadio(seed).then((added) => {
+        if (added) start(get().index + 1);
+        else set({ isPlaying: false });
+      });
+    },
+
+    previous() {
+      if (remote) return remote.previous();
+      const s = get();
+      if (audioEngine.currentTime > 3 || s.index === 0) {
+        audioEngine.seek(0);
+        set({ position: 0 });
+        return;
+      }
+      start(s.index - 1);
+    },
+
+    seek(sec) {
+      if (remote) return remote.seek(sec);
+      audioEngine.seek(sec);
+      set({ position: sec });
+    },
+
+    jumpTo(uid) {
+      const i = get().queue.findIndex((e) => e.uid === uid);
+      if (i >= 0) start(i);
+    },
+
+    toggleShuffle() {
+      const s = get();
+      if (!s.shuffle) {
+        const head = s.queue.slice(0, s.index + 1);
+        set({ shuffle: true, queue: [...head, ...shuffled(s.queue.slice(s.index + 1))] });
+      } else {
+        const cur = s.queue[s.index];
+        const index = Math.max(0, s.original.findIndex((e) => e.uid === cur?.uid));
+        set({ shuffle: false, queue: s.original, index });
+      }
+    },
+
+    cycleRepeat() {
+      const order: RepeatMode[] = ['off', 'all', 'one'];
+      set((s) => ({ repeat: order[(order.indexOf(s.repeat) + 1) % order.length] as RepeatMode }));
+    },
+
+    addToQueue(track) {
+      if (remote) return remote.addToQueue(track);
+      const e = entry(track);
+      const wasEmpty = get().queue.length === 0;
+      set((s) => ({ queue: [...s.queue, e], original: [...s.original, e] }));
+      if (wasEmpty) start(0);
+    },
+
+    playNext(track) {
+      if (remote) return remote.addToQueue(track);
+      const s = get();
+      if (!s.queue.length) return get().playTrack(track);
+      const e = entry(track);
+      const cur = s.queue[s.index];
+      const oi = s.original.findIndex((x) => x.uid === cur?.uid);
+      set({
+        queue: [...s.queue.slice(0, s.index + 1), e, ...s.queue.slice(s.index + 1)],
+        original: [...s.original.slice(0, oi + 1), e, ...s.original.slice(oi + 1)],
+      });
+    },
+
+    removeFromQueue(uid) {
+      const s = get();
+      const i = s.queue.findIndex((e) => e.uid === uid);
+      if (i < 0 || i === s.index) return;
+      set({
+        queue: s.queue.filter((e) => e.uid !== uid),
+        original: s.original.filter((e) => e.uid !== uid),
+        index: i < s.index ? s.index - 1 : s.index,
+      });
+    },
+
+    reorderUpcoming(upcoming) {
+      const s = get();
+      const queue = [...s.queue.slice(0, s.index + 1), ...upcoming];
+      set(s.shuffle ? { queue } : { queue, original: queue });
+    },
+
+    setNowPlayingOpen: (open) => set({ nowPlayingOpen: open, queueOpen: open ? get().queueOpen : false }),
+    setQueueOpen: (open) => set({ queueOpen: open }),
+  };
+});
+
+/* ------------------------------------------------------------------ */
+/* Engine → store wiring                                               */
+/* ------------------------------------------------------------------ */
+
+let prefetchedFor: string | null = null;
+
+function maybePrefetch(): void {
+  const s = usePlayer.getState();
+  const d = audioEngine.duration || s.duration;
+  if (!d || audioEngine.currentTime / d < 0.7) return;
+  const cur = currentTrack(s);
+  const nextEntry = s.queue[s.index + 1] ?? (s.repeat === 'all' ? s.queue[0] : undefined);
+  if (!cur || !nextEntry || prefetchedFor === cur.videoId) return;
+  prefetchedFor = cur.videoId;
+  void api.prefetch(nextEntry.track.videoId, audioEngine.format).catch(() => {});
+}
+
+audioEngine.on('timeupdate', () => {
+  usePlayer.setState({ position: audioEngine.currentTime });
+  maybePrefetch();
+});
+audioEngine.on('durationchange', () => {
+  if (audioEngine.duration) usePlayer.setState({ duration: audioEngine.duration });
+});
+audioEngine.on('playing', () => usePlayer.setState({ isBuffering: false, isPlaying: true }));
+audioEngine.on('waiting', () => usePlayer.setState({ isBuffering: true }));
+audioEngine.on('pause', () => usePlayer.setState({ isPlaying: false }));
+audioEngine.on('ended', () => usePlayer.getState().next(true));
+audioEngine.on('error', () => {
+  if (!audioEngine.videoId) return;
+  usePlayer.setState({ isBuffering: false, isPlaying: false, error: "This song couldn't be loaded" });
+});

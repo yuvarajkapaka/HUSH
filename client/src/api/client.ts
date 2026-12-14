@@ -1,0 +1,80 @@
+import type {
+  AlbumResult,
+  AudioFormat,
+  HealthStatus,
+  HomeFeed,
+  PlaylistDetail,
+  PlaylistSummary,
+  SearchResponse,
+  SearchType,
+  Track,
+  User,
+} from '@hush/shared';
+import { loadUser } from '../lib/user.ts';
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  const user = loadUser();
+  if (user) headers.set('x-user-id', user.id);
+  if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
+  const res = await fetch(`/api${path}`, { ...init, headers, credentials: 'same-origin' });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(res.status, body?.error ?? `Request failed (${res.status})`);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
+const enc = encodeURIComponent;
+
+export const api = {
+  health: () => request<HealthStatus>('/health'),
+  search: (q: string, type: SearchType, signal?: AbortSignal) =>
+    request<SearchResponse>(`/search?q=${enc(q)}&type=${type}`, { signal }),
+  track: (id: string) => request<Track>(`/track/${enc(id)}`),
+  upNext: (id: string) => request<Track[]>(`/up-next/${enc(id)}`),
+  album: (id: string) => request<{ album: AlbumResult; tracks: Track[] }>(`/album/${enc(id)}`),
+  prefetch: (id: string, format: AudioFormat) =>
+    request<{ status: string }>(`/prefetch/${enc(id)}?format=${format}`, { method: 'POST' }),
+
+  // Library (phase 4)
+  register: (user: User) => request<User>('/users', { method: 'POST', ...json(user) }),
+  home: () => request<HomeFeed>('/home'),
+  recordPlay: (track: Track) => request<void>('/history', { method: 'POST', ...json({ track }) }),
+  likes: () => request<Track[]>('/likes'),
+  like: (track: Track) => request<void>(`/likes/${enc(track.videoId)}`, { method: 'POST', ...json({ track }) }),
+  unlike: (id: string) => request<void>(`/likes/${enc(id)}`, { method: 'DELETE' }),
+  playlists: () => request<PlaylistSummary[]>('/playlists'),
+  playlist: (id: string) => request<PlaylistDetail>(`/playlists/${enc(id)}`),
+  createPlaylist: (name: string, tracks: Track[] = []) =>
+    request<PlaylistSummary>('/playlists', { method: 'POST', ...json({ name, tracks }) }),
+  renamePlaylist: (id: string, name: string) =>
+    request<PlaylistSummary>(`/playlists/${enc(id)}`, { method: 'PATCH', ...json({ name }) }),
+  deletePlaylist: (id: string) => request<void>(`/playlists/${enc(id)}`, { method: 'DELETE' }),
+  addToPlaylist: (id: string, track: Track) =>
+    request<PlaylistDetail>(`/playlists/${enc(id)}/tracks`, { method: 'POST', ...json({ track }) }),
+  setPlaylistTracks: (id: string, videoIds: string[]) =>
+    request<PlaylistDetail>(`/playlists/${enc(id)}/tracks`, { method: 'PUT', ...json({ videoIds }) }),
+};
+
+export function streamUrl(videoId: string, format: AudioFormat): string {
+  return `/api/stream/${enc(videoId)}?format=${format}`;
+}
+
+/** Album art goes through the server so colours can be sampled (same-origin) and cached. */
+export function imgUrl(url: string, size = 544): string {
+  if (!url) return '';
+  const sized = url.replace(/=w\d+-h\d+/, `=w${size}-h${size}`);
+  return `/api/img?u=${enc(sized)}`;
+}

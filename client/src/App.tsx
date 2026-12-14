@@ -1,19 +1,34 @@
-import { useEffect, useState } from 'react';
-import type { HealthStatus } from '@hush/shared';
+import { useEffect } from 'react';
+import { Route, Routes } from 'react-router-dom';
+import { installMediaSession } from './audio/mediaSession.ts';
+import { MiniPlayer } from './components/MiniPlayer.tsx';
+import { TabBar } from './components/TabBar.tsx';
+import { SearchScreen } from './screens/SearchScreen.tsx';
+
+function Placeholder({ title }: { title: string }) {
+  return (
+    <div className="px-5 pt-[max(env(safe-area-inset-top),20px)]">
+      <h1 className="text-[28px] font-semibold">{title}</h1>
+    </div>
+  );
+}
 
 export function App() {
-  const [health, setHealth] = useState<HealthStatus | null>(null);
-  useEffect(() => {
-    void fetch('/api/health')
-      .then((r) => r.json() as Promise<HealthStatus>)
-      .then(setHealth);
-  }, []);
+  useEffect(() => installMediaSession(), []);
   return (
-    <main className="mx-auto max-w-md p-6">
-      <h1 className="font-display text-3xl font-semibold">Hush</h1>
-      <p className="mt-2 text-muted">
-        {health ? `yt-dlp ${health.ytdlp.version ?? 'missing'} · deno ${health.deno.version ?? 'missing'}` : 'Checking…'}
-      </p>
-    </main>
+    <div className="mx-auto flex h-full max-w-[560px] flex-col">
+      <main className="no-scrollbar flex-1 overflow-y-auto pb-[calc(var(--mini-h)+var(--tabbar-h)+var(--safe-bottom)+24px)]">
+        <Routes>
+          <Route path="/" element={<Placeholder title="Home" />} />
+          <Route path="/search" element={<SearchScreen />} />
+          <Route path="/library" element={<Placeholder title="Library" />} />
+          <Route path="/jam" element={<Placeholder title="Jam" />} />
+        </Routes>
+      </main>
+      <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[560px]">
+        <MiniPlayer />
+        <TabBar />
+      </div>
+    </div>
   );
 }

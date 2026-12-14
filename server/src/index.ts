@@ -4,6 +4,8 @@ import { config } from './config.ts';
 import { errorHandler } from './lib/http.ts';
 import { getHealth } from './lib/health.ts';
 import { healthRouter } from './routes/health.ts';
+import { musicRouter } from './routes/music.ts';
+import { cache } from './services.ts';
 
 const app = express();
 app.disable('x-powered-by');
@@ -11,12 +13,14 @@ app.use(express.json({ limit: '100kb' }));
 
 const api = express.Router();
 api.use(healthRouter);
+api.use(musicRouter);
 app.use('/api', api);
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
 app.use(errorHandler);
 
+await cache.init();
 const server = http.createServer(app);
 server.listen(config.port, () => {
   console.log(`[hush] server listening on http://localhost:${config.port}`);

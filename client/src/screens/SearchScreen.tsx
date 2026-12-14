@@ -1,0 +1,230 @@
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { motion, type Variants } from 'motion/react';
+import type { SearchResponse, SearchType } from '@hush/shared';
+import { api } from '../api/client.ts';
+import { Artwork } from '../components/Artwork.tsx';
+import { EmptyState } from '../components/EmptyState.tsx';
+import { CloseIcon, SearchIcon } from '../components/icons.tsx';
+import { Segmented } from '../components/Segmented.tsx';
+import { TrackListSkeleton } from '../components/Skeleton.tsx';
+import { listItem, TrackRow } from '../components/TrackRow.tsx';
+import { useDebounced } from '../hooks/useDebounced.ts';
+import { addRecentSearch, clearRecentSearches, getRecentSearches } from '../lib/recentSearches.ts';
+import { usePlayer } from '../stores/playerStore.ts';
+
+const TYPES: { value: SearchType; label: string }[] = [
+  { value: 'songs', label: 'Songs' },
+  { value: 'artists', label: 'Artists' },
+  { value: 'albums', label: 'Albums' },
+];
+
+export const staggerList: Variants = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.04 } },
+};
+
+type Status = 'idle' | 'loading' | 'done' | 'error';
+
+export function SearchScreen() {
+  const [params, setParams] = useSearchParams();
+  const [input, setInput] = useState(params.get('q') ?? '');
+  const type = (params.get('type') as SearchType | null) ?? 'songs';
+  const query = useDebounced(input.trim(), 300);
+  const [result, setResult] = useState<SearchResponse | null>(null);
+  const [status, setStatus] = useState<Status>('idle');
+  const [recent, setRecent] = useState(getRecentSearches);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
+  const playTrack = usePlayer((s) => s.playTrack);
+
+  // Focus the field on arrival, unless we're restoring an earlier search.
+  const initialQuery = useRef(params.get('q'));
+  useEffect(() => {
+    if (!initialQuery.current) inputRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    setParams(
+      (p) => {
+        if (query) p.set('q', query);
+        else p.delete('q');
+        return p;
+      },
+      { replace: true },
+    );
+    if (!query) {
+      setStatus('idle');
+      setResult(null);
+      return;
+    }
+    const ctrl = new AbortController();
+    setStatus('loading');
+    api
+      .search(query, type, ctrl.signal)
+      .then((r) => {
+        setResult(r);
+        setStatus('done');
+      })
+      .catch((e: unknown) => {
+        if (!ctrl.signal.aborted) setStatus(e instanceof Error && e.name === 'AbortError' ? 'idle' : 'error');
+      });
+    return () => ctrl.abort();
+  }, [query, type, setParams]);
+
+  const setType = (t: SearchType) =>
+    setParams(
+      (p) => {
+        p.set('type', t);
+        return p;
+      },
+      { replace: true },
+    );
+
+  const remember = () => {
+    if (query) {
+      addRecentSearch(query);
+      setRecent(getRecentSearches());
+    }
+  };
+
+  const searchFor = (q: string, t: SearchType = type) => {
+    setInput(q);
+    setType(t);
+  };
+
+  return (
+    <div className="px-5 pt-[max(env(safe-area-inset-top),20px)]">
+      <h1 className="mb-4 text-[28px] font-semibold">Search</h1>
+
+      <label className="flex h-12 items-center gap-3 rounded-[14px] bg-card px-4 text-muted focus-within:text-text">
+        <SearchIcon size={20} />
+        <input
+          ref={inputRef}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && remember()}
+          placeholder="Songs, artists, albums"
+          enterKeyHint="search"
+          className="h-full flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted"
+          aria-label="Search"
+        />
+        {input && (
+          <button type="button" aria-label="Clear search" onClick={() => setInput('')} className="p-1 text-muted">
+            <CloseIcon size={18} />
+          </button>
+        )}
+      </label>
+
+      <div className="mt-4 mb-2">
+        <Segmented id="search-type" options={TYPES} value={type} onChange={setType} />
+      </div>
+
+      {status === 'idle' && (
+        <RecentSearches
+          items={recent}
+          onPick={(q) => searchFor(q)}
+          onClear={() => {
+            clearRecentSearches();
+            setRecent([]);
+          }}
+        />
+      )}
+      {status === 'loading' && !result && <TrackListSkeleton />}
+      {status === 'error' && (
+        <EmptyState title="Search is resting" body="We couldn't reach the music source. Try again in a moment." />
+      )}
+
+      {result && status !== 'idle' && status !== 'error' && (
+        <div className={`transition-opacity duration-200 ${status === 'loading' ? 'opacity-50' : ''}`}>
+          {result.items.length === 0 ? (
+            <EmptyState title="Nothing matched" body={`No ${result.type} for “${query}”. Try a different spelling.`} />
+          ) : (
+            <motion.ul
+              key={`${result.type}:${query}`}
+              variants={staggerList}
+              initial="hidden"
+              animate="show"
+              className="mt-1 pb-4"
+              onClick={remember}
+            >
+              {result.type === 'songs' &&
+                result.items.map((t) => <TrackRow key={t.videoId} track={t} onPlay={() => playTrack(t)} />)}
+              {result.type === 'artists' &&
+                result.items.map((a) => (
+                  <motion.li key={a.id} variants={listItem}>
+                    <button
+                      type="button"
+                      onClick={() => searchFor(a.name, 'songs')}
+                      className="flex w-full items-center gap-3 rounded-[12px] px-1 py-2 text-left active:bg-card"
+                    >
+                      <Artwork url={a.thumbnailUrl} size={120} className="h-12 w-12 shrink-0" rounded="rounded-full" />
+                      <div className="min-w-0">
+                        <div className="truncate text-[15px]">{a.name}</div>
+                        <div className="truncate text-[13px] text-muted">{a.subtitle ?? 'Artist'}</div>
+                      </div>
+                    </button>
+                  </motion.li>
+                ))}
+              {result.type === 'albums' &&
+                result.items.map((al) => (
+                  <motion.li key={al.id} variants={listItem}>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/album/${al.id}`)}
+                      className="flex w-full items-center gap-3 rounded-[12px] px-1 py-2 text-left active:bg-card"
+                    >
+                      <Artwork url={al.thumbnailUrl} size={120} className="h-12 w-12 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="truncate text-[15px]">{al.title}</div>
+                        <div className="truncate text-[13px] text-muted">
+                          {al.artist}
+                          {al.year ? ` · ${al.year}` : ''}
+                        </div>
+                      </div>
+                    </button>
+                  </motion.li>
+                ))}
+            </motion.ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RecentSearches({ items, onPick, onClear }: { items: string[]; onPick: (q: string) => void; onClear: () => void }) {
+  if (!items.length) {
+    return (
+      <EmptyState
+        icon={<SearchIcon />}
+        title="Find something to play"
+        body="Search YouTube Music's whole catalogue. Ad-free, in the best quality available."
+      />
+    );
+  }
+  return (
+    <div className="mt-4">
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-sm font-medium text-muted">Recent</h2>
+        <button type="button" onClick={onClear} className="text-sm text-muted">
+          Clear
+        </button>
+      </div>
+      <ul>
+          {items.map((q) => (
+            <li key={q}>
+              <button
+                type="button"
+                onClick={() => onPick(q)}
+                className="flex w-full items-center gap-3 rounded-[12px] px-1 py-2.5 text-left text-[15px] active:bg-card"
+              >
+                <SearchIcon size={18} className="text-muted" />
+                {q}
+              </button>
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
+}
