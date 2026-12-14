@@ -1,10 +1,13 @@
-import { motion, useDragControls, useReducedMotion, useTransform, type PanInfo } from 'motion/react';
+import { useState } from 'react';
+import { AnimatePresence, motion, useDragControls, useReducedMotion, useTransform, type PanInfo } from 'motion/react';
 import { beat } from '../audio/levels.ts';
 import { currentTrack, usePlayer } from '../stores/playerStore.ts';
 import { AccentGlow } from './AccentGlow.tsx';
 import { Artwork } from './Artwork.tsx';
 import { BottomSheet } from './BottomSheet.tsx';
-import { ChevronDownIcon, NextIcon, PrevIcon, QueueIcon, RepeatIcon, RepeatOneIcon, ShuffleIcon } from './icons.tsx';
+import { EqSheet } from './EqSheet.tsx';
+import { ChevronDownIcon, NextIcon, PrevIcon, QueueIcon, RepeatIcon, RepeatOneIcon, ShuffleIcon, SlidersIcon } from './icons.tsx';
+import { LyricsView } from './LyricsView.tsx';
 import { LikeButton } from './LikeButton.tsx';
 import { PlayPauseButton } from './PlayPauseButton.tsx';
 import { QueueList } from './QueueList.tsx';
@@ -23,6 +26,8 @@ export function NowPlaying() {
   const error = usePlayer((s) => s.error);
   const p = usePlayer.getState();
   const drag = useDragControls();
+  const [view, setView] = useState<'art' | 'lyrics'>('art');
+  const [eqOpen, setEqOpen] = useState(false);
   const reduced = useReducedMotion();
   // A gentle 0–3.5% swell on strong bass hits.
   const artScale = useTransform(beat, [0, 1], [1, reduced ? 1 : 1.035]);
@@ -58,13 +63,54 @@ export function NowPlaying() {
         <button type="button" aria-label="Close now playing" onClick={close} className="grid h-11 w-11 place-items-center text-text">
           <ChevronDownIcon size={28} />
         </button>
-        <span className="text-[12px] font-medium tracking-wide text-muted uppercase">Now playing</span>
-        <button type="button" aria-label="Open queue" onClick={() => p.setQueueOpen(true)} className="grid h-11 w-11 place-items-center text-text">
-          <QueueIcon size={24} />
-        </button>
+        <div className="relative flex rounded-full bg-white/[0.07] p-1" role="tablist" aria-label="View">
+          {(['art', 'lyrics'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={`relative h-8 rounded-full px-4 text-[13px] font-medium transition-colors duration-200 ${view === v ? 'text-bg' : 'text-muted'}`}
+            >
+              {view === v && (
+                <motion.span layoutId="np-view-pill" className="absolute inset-0 rounded-full bg-text" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />
+              )}
+              <span className="relative">{v === 'art' ? 'Song' : 'Lyrics'}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex">
+          <button type="button" aria-label="Sound and EQ" onClick={() => setEqOpen(true)} className="grid h-11 w-10 place-items-center text-text">
+            <SlidersIcon size={22} />
+          </button>
+          <button type="button" aria-label="Open queue" onClick={() => p.setQueueOpen(true)} className="grid h-11 w-10 place-items-center text-text">
+            <QueueIcon size={24} />
+          </button>
+        </div>
       </div>
 
-      <div className="relative flex min-h-0 flex-1 flex-col justify-center px-7">
+      <AnimatePresence mode="wait" initial={false}>
+      {view === 'lyrics' ? (
+        <motion.div
+          key="lyrics"
+          className="relative min-h-0 flex-1 px-5"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+        >
+          <LyricsView track={track} />
+        </motion.div>
+      ) : (
+      <motion.div
+        key="art"
+        className="relative flex min-h-0 flex-1 flex-col justify-center px-7"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
+      >
         <div className="mx-auto w-full max-w-[min(420px,48vh)]">
         <div className="touch-none" onPointerDown={(e) => drag.start(e)}>
           <motion.div layoutId="np-art" className="aspect-square w-full" transition={{ duration: 0.38, ease }}>
@@ -80,7 +126,9 @@ export function NowPlaying() {
         </div>
         <Visualizer className="mt-6 h-10 w-full" />
         </div>
-      </div>
+      </motion.div>
+      )}
+      </AnimatePresence>
 
       <div className="relative px-7 pb-[calc(var(--safe-bottom)+28px)]">
         <div className="mb-4 flex items-center gap-3">
@@ -127,6 +175,7 @@ export function NowPlaying() {
       <BottomSheet open={queueOpen} onClose={() => p.setQueueOpen(false)} label="Queue" maxHeight="h-[75vh]">
         <QueueList />
       </BottomSheet>
+      <EqSheet open={eqOpen} onClose={() => setEqOpen(false)} />
     </motion.section>
   );
 }

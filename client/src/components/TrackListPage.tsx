@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import type { Track } from '@hush/shared';
 import { usePlayer } from '../stores/playerStore.ts';
 import { staggerList } from '../screens/SearchScreen.tsx';
+import { DownloadButton } from './DownloadButton.tsx';
 import { ChevronLeftIcon, ShuffleIcon } from './icons.tsx';
 import { PlayPauseButton } from './PlayPauseButton.tsx';
 import { TrackListSkeleton } from './Skeleton.tsx';
@@ -18,10 +19,12 @@ interface Props {
   actions?: ReactNode;
   /** Replaces the default track list (e.g. an editable list). */
   children?: ReactNode;
+  /** Show the "download for offline" button. */
+  downloadable?: boolean;
 }
 
 /** Shared layout for Liked songs, playlists and albums. */
-export function TrackListPage({ title, subtitle, cover, tracks, empty, actions, children }: Props) {
+export function TrackListPage({ title, subtitle, cover, tracks, empty, actions, children, downloadable = true }: Props) {
   const navigate = useNavigate();
   const playTracks = usePlayer((s) => s.playTracks);
 
@@ -47,6 +50,7 @@ export function TrackListPage({ title, subtitle, cover, tracks, empty, actions, 
 
       {tracks && tracks.length > 0 && (
         <div className="mt-5 flex items-center justify-center gap-4">
+          {downloadable && <DownloadButton tracks={tracks} />}
           <button
             type="button"
             aria-label="Shuffle play"

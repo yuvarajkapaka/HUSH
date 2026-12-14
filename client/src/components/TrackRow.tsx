@@ -1,3 +1,4 @@
+import { useDownloads } from '../stores/downloadStore.ts';
 import { memo } from 'react';
 import { motion, type Variants } from 'motion/react';
 import { sameTrack, type Track } from '@hush/shared';
@@ -5,7 +6,7 @@ import { formatTime } from '../lib/format.ts';
 import { currentTrack, usePlayer } from '../stores/playerStore.ts';
 import { useUi } from '../stores/uiStore.ts';
 import { Artwork } from './Artwork.tsx';
-import { MoreIcon } from './icons.tsx';
+import { MoreIcon, DownloadedIcon } from './icons.tsx';
 import { NowPlayingBars } from './NowPlayingBars.tsx';
 
 export const listItem: Variants = {
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle }: Props) {
+  const saved = useDownloads((s) => !!track.videoId && s.saved.has(track.videoId));
   const isCurrent = usePlayer((s) => {
     const cur = currentTrack(s);
     return cur !== null && sameTrack(cur, track);
@@ -40,8 +42,9 @@ export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle }: Prop
             {isCurrent && <NowPlayingBars playing={isPlaying} />}
             <span className="truncate">{track.title}</span>
           </div>
-          <div className="truncate text-[13px] text-muted">
-            {subtitle ?? `${track.artist}${track.durationSec ? ` · ${formatTime(track.durationSec)}` : ''}`}
+          <div className="flex items-center gap-1.5 text-[13px] text-muted">
+            {saved && <DownloadedIcon size={13} className="shrink-0 text-accent" aria-label="Downloaded" />}
+            <span className="truncate">{subtitle ?? `${track.artist}${track.durationSec ? ` · ${formatTime(track.durationSec)}` : ''}`}</span>
           </div>
         </div>
       </button>

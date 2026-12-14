@@ -84,6 +84,18 @@ export interface PlaylistDetail extends PlaylistSummary {
   tracks: Track[];
 }
 
+export interface LyricLine {
+  timeMs: number;
+  text: string;
+}
+
+export interface Lyrics {
+  /** Time-stamped lines when available (karaoke-style); otherwise null. */
+  synced: LyricLine[] | null;
+  plain: string | null;
+  instrumental: boolean;
+}
+
 export interface HomeFeed {
   recentlyPlayed: Track[];
   quickPicks: Track[];

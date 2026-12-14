@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { AnimatePresence } from 'motion/react';
 import { api } from './api/client.ts';
@@ -12,8 +12,12 @@ import { useAccentSync } from './hooks/useAccentSync.ts';
 import { AlbumScreen } from './screens/AlbumScreen.tsx';
 import { HomeScreen } from './screens/HomeScreen.tsx';
 import { JamLanding } from './screens/JamLanding.tsx';
-import { JamRoom } from './screens/JamRoom.tsx';
+import { DownloadsScreen } from './screens/DownloadsScreen.tsx';
+import { useDownloads } from './stores/downloadStore.ts';
+
+const JamRoom = lazy(() => import('./screens/JamRoom.tsx').then((m) => ({ default: m.JamRoom })));
 import { FloatingReactions } from './components/jam/FloatingReactions.tsx';
+import { HealthBanner } from './components/HealthBanner.tsx';
 import { LibraryScreen } from './screens/LibraryScreen.tsx';
 import { LikedScreen } from './screens/LikedScreen.tsx';
 import { Onboarding } from './screens/Onboarding.tsx';
@@ -27,6 +31,7 @@ import { useUser } from './stores/userStore.ts';
 export function App() {
   const user = useUser((s) => s.user);
   useEffect(() => installMediaSession(), []);
+  useEffect(() => void useDownloads.getState().load().catch(() => {}), []);
   useAccentSync();
 
   useEffect(() => {
@@ -55,10 +60,18 @@ function Shell() {
           <Route path="/search" element={<SearchScreen />} />
           <Route path="/library" element={<LibraryScreen />} />
           <Route path="/library/liked" element={<LikedScreen />} />
+          <Route path="/library/downloads" element={<DownloadsScreen />} />
           <Route path="/playlist/:id" element={<PlaylistScreen />} />
           <Route path="/album/:id" element={<AlbumScreen />} />
           <Route path="/jam" element={<JamLanding />} />
-          <Route path="/jam/:code" element={<JamRoom />} />
+          <Route
+            path="/jam/:code"
+            element={
+              <Suspense fallback={null}>
+                <JamRoom />
+              </Suspense>
+            }
+          />
           <Route path="*" element={<HomeScreen />} />
         </Routes>
       </main>
@@ -69,6 +82,7 @@ function Shell() {
       <AnimatePresence>{nowPlayingOpen && <NowPlaying key="np" />}</AnimatePresence>
       <TrackSheet />
       <FloatingReactions />
+      <HealthBanner />
       <Toast />
     </div>
   );

@@ -8,6 +8,7 @@ import { LibraryIcon, PlusIcon } from '../components/icons.tsx';
 import { NewPlaylistForm } from '../components/NewPlaylistForm.tsx';
 import { ImportSheet } from '../components/ImportSheet.tsx';
 import { listItem } from '../components/TrackRow.tsx';
+import { useDownloads } from '../stores/downloadStore.ts';
 import { useLibrary } from '../stores/libraryStore.ts';
 import { useUi } from '../stores/uiStore.ts';
 import { staggerList } from './SearchScreen.tsx';
@@ -16,6 +17,7 @@ export function LibraryScreen() {
   const liked = useLibrary((s) => s.liked);
   const playlists = useLibrary((s) => s.playlists);
   const loaded = useLibrary((s) => s.loaded);
+  const downloads = useDownloads((s) => s.songs);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
 
@@ -57,6 +59,14 @@ export function LibraryScreen() {
 
       <motion.ul variants={staggerList} initial="hidden" animate="show" className="space-y-1">
         <LibraryRow to="/library/liked" title="Liked songs" subtitle={`${liked.length} ${liked.length === 1 ? 'song' : 'songs'}`} cover={<Cover urls={[]} liked className="h-16 w-16" />} />
+        {downloads.length > 0 && (
+          <LibraryRow
+            to="/library/downloads"
+            title="Downloads"
+            subtitle={`On this device · ${downloads.length} ${downloads.length === 1 ? 'song' : 'songs'}`}
+            cover={<Cover urls={downloads.slice(0, 4).map((d) => d.track.thumbnailUrl)} className="h-16 w-16" />}
+          />
+        )}
         {playlists.map((p) => (
           <LibraryRow
             key={p.id}

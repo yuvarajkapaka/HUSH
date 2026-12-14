@@ -120,3 +120,28 @@ export const CloudOffIcon = make(
     <path d="M8.5 7.6A5 5 0 0 1 17 10a4 4 0 0 1 3.1 6.5M15.5 18H7a4 4 0 0 1-1.2-7.8" />
   </>,
 );
+export const LyricsIcon = make(
+  <>
+    <path d="M4 6h11M4 10h11M4 14h7" />
+    <path d="M18 19.5a2 2 0 1 1-2-2h2V9l3-1" />
+  </>,
+);
+export const SlidersIcon = make(
+  <>
+    <path d="M6 4v6M6 14v6M12 4v2M12 10v10M18 4v10M18 18v2" />
+    <path d="M4 12h4M10 8h4M16 16h4" />
+  </>,
+);
+export const DownloadIcon = make(
+  <>
+    <path d="M12 4v11" />
+    <path d="m7 10.5 5 5 5-5" />
+    <path d="M5 19.5h14" />
+  </>,
+);
+export const DownloadedIcon = make(
+  <>
+    <circle cx="12" cy="12" r="9" fill="currentColor" stroke="none" />
+    <path d="M12 7.5v7m-3-3 3 3 3-3" stroke="#0B0B0F" />
+  </>,
+);

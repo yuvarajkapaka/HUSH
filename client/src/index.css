@@ -117,3 +117,35 @@ input[type='range'] {
     transform: scaleY(0.6);
   }
 }
+
+/* Vertical EQ sliders */
+.eq-slider {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 28px;
+}
+.eq-slider::-webkit-slider-runnable-track {
+  width: 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+}
+.eq-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-left: -9px;
+  border-radius: 999px;
+  background: var(--color-text);
+}
+.eq-slider::-moz-range-track {
+  width: 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+}
+.eq-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-text);
+}
