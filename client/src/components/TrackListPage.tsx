@@ -1,3 +1,4 @@
+import { spring } from '../lib/motion.ts';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
@@ -38,18 +39,20 @@ export function TrackListPage({ title, subtitle, cover, tracks, empty, actions, 
       </div>
 
       <motion.header
-        className="flex flex-col items-center px-8 pt-2 text-center"
+        className="flex flex-col items-center px-8 pt-2 text-center lg:flex-row lg:items-end lg:gap-8 lg:px-5 lg:text-left"
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+        transition={spring}
       >
-        <div className="w-48 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">{cover}</div>
-        <h1 className="mt-5 text-[24px] leading-tight font-semibold">{title}</h1>
-        <p className="mt-1 text-[14px] text-muted">{subtitle}</p>
+        <div className="w-48 shrink-0 shadow-[0_20px_50px_rgba(0,0,0,0.45)] lg:w-56">{cover}</div>
+        <div className="min-w-0 lg:pb-2">
+          <h1 className="mt-5 text-[24px] leading-tight font-semibold lg:mt-0 lg:text-[44px]">{title}</h1>
+          <p className="mt-1 text-[14px] text-muted lg:text-[15px]">{subtitle}</p>
+        </div>
       </motion.header>
 
       {tracks && tracks.length > 0 && (
-        <div className="mt-5 flex items-center justify-center gap-4">
+        <div className="mt-5 flex items-center justify-center gap-4 lg:mt-7 lg:justify-start lg:px-5">
           {downloadable && <DownloadButton tracks={tracks} />}
           <button
             type="button"

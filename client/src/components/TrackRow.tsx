@@ -1,13 +1,13 @@
 import { useDownloads } from '../stores/downloadStore.ts';
 import { memo } from 'react';
 import { motion } from 'motion/react';
-import { listItem } from '../lib/motion.ts';
+import { EASE_IN, listItem, spring } from '../lib/motion.ts';
 import { sameTrack, type Track } from '@hush/shared';
 import { formatTime } from '../lib/format.ts';
 import { currentTrack, usePlayer } from '../stores/playerStore.ts';
 import { useUi } from '../stores/uiStore.ts';
 import { Artwork } from './Artwork.tsx';
-import { MoreIcon, DownloadedIcon } from './icons.tsx';
+import { CloseIcon, MoreIcon, DownloadedIcon } from './icons.tsx';
 import { NowPlayingBars } from './NowPlayingBars.tsx';
 
 export { listItem };
@@ -16,9 +16,11 @@ interface Props {
   track: Track;
   onPlay: () => void;
   subtitle?: string;
+  /** Shows a remove button (history). The row then leaves with a short slide and the rows below close the gap. */
+  onRemove?: () => void;
 }
 
-export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle }: Props) {
+export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle, onRemove }: Props) {
   const saved = useDownloads((s) => !!track.videoId && s.saved.has(track.videoId));
   const isCurrent = usePlayer((s) => {
     const cur = currentTrack(s);
@@ -28,11 +30,17 @@ export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle }: Prop
   const openSheet = useUi((s) => s.openTrackSheet);
 
   return (
-    <motion.li variants={listItem} className="group flex items-center gap-1 rounded-[12px]">
+    <motion.li
+      variants={listItem}
+      layout={onRemove ? 'position' : undefined}
+      exit={onRemove ? { opacity: 0, x: -14, transition: { duration: 0.18, ease: EASE_IN } } : undefined}
+      transition={onRemove ? spring : undefined}
+      className="group flex items-center gap-1 rounded-[12px]"
+    >
       <button
         type="button"
         onClick={onPlay}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-[12px] px-1 py-2 text-left transition-colors active:bg-card"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-[12px] px-1 py-2 text-left transition-colors active:bg-card lg:px-2 lg:hover:bg-white/[0.045]"
       >
         <Artwork url={track.thumbnailUrl} size={120} className="h-12 w-12 shrink-0" rounded="rounded-[10px]" />
         <div className="min-w-0 flex-1">
@@ -46,6 +54,17 @@ export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle }: Prop
           </div>
         </div>
       </button>
+      {onRemove && (
+        <button
+          type="button"
+          aria-label={`Remove ${track.title} from history`}
+          title="Remove from history"
+          onClick={onRemove}
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-faint transition-[color,opacity] duration-200 hover:text-text active:bg-card lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
+        >
+          <CloseIcon size={18} />
+        </button>
+      )}
       <button
         type="button"
         aria-label={`More options for ${track.title}`}

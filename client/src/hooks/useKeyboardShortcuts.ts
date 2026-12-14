@@ -1,3 +1,4 @@
+import { useVolume } from '../stores/volumeStore.ts';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { audioEngine } from '../audio/audioEngine.ts';
@@ -46,6 +47,19 @@ export function useKeyboardShortcuts(): void {
           }
           break;
         }
+        case 'ArrowUp':
+        case 'ArrowDown': {
+          // Ctrl/Cmd + Up/Down: volume, 5% a press. Plain arrows keep scrolling the page.
+          if (!hasTrack || !(e.ctrlKey || e.metaKey)) return;
+          e.preventDefault();
+          const v = useVolume.getState();
+          v.setVolume((v.muted ? 0 : v.volume) + (e.key === 'ArrowUp' ? 0.05 : -0.05));
+          break;
+        }
+        case 'm':
+        case 'M':
+          if (hasTrack) useVolume.getState().toggleMute();
+          break;
         case '/':
           e.preventDefault();
           p.setNowPlayingOpen(false);

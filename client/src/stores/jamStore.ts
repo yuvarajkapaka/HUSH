@@ -6,7 +6,7 @@ import { syncClock } from '../jam/clock.ts';
 import { connected, getSocket } from '../jam/socket.ts';
 import { SyncEngine } from '../jam/syncEngine.ts';
 import { ensureResolved } from '../lib/resolve.ts';
-import { setRemoteController, usePlayer } from './playerStore.ts';
+import { setRemoteController, usePlayer, type QueueEntry } from './playerStore.ts';
 import { useUi } from './uiStore.ts';
 import { useUser } from './userStore.ts';
 
@@ -111,9 +111,14 @@ export const useJam = create<JamState>()((set, get) => {
     }
   };
 
+  /** Your own queue while you're in a Jam, so Solo picks up where you left it. */
+  let solo: { queue: QueueEntry[]; original: QueueEntry[]; index: number; position: number; duration: number } | null = null;
+
   const startSync = () => {
     if (engine) return;
-    // Leaving solo playback: the room owns the audio now.
+    // Leaving solo playback: the room owns the audio now. Keep your own queue for later.
+    const p = usePlayer.getState();
+    solo = p.queue.length ? { queue: p.queue, original: p.original, index: p.index, position: audioEngine.currentTime || p.position, duration: p.duration } : null;
     audioEngine.pause();
     engine = new SyncEngine(socket, () => get().offset, (needed) => set({ needsGesture: needed }));
     engine.start();
@@ -124,7 +129,16 @@ export const useJam = create<JamState>()((set, get) => {
     engine?.stop();
     engine = null;
     setRemoteController(null);
-    usePlayer.setState({ queue: [], original: [], index: 0, isPlaying: false, position: 0, duration: 0, nowPlayingOpen: false });
+    // Back to solo: your queue returns, paused where you left it.
+    const saved = solo;
+    solo = null;
+    const track = saved?.queue[saved.index]?.track;
+    if (saved && track) {
+      usePlayer.setState({ ...saved, isPlaying: false, isBuffering: false, error: null, nowPlayingOpen: false });
+      if (/^[A-Za-z0-9_-]{11}$/.test(track.videoId)) audioEngine.load(track.videoId, saved.position);
+    } else {
+      usePlayer.setState({ queue: [], original: [], index: 0, isPlaying: false, position: 0, duration: 0, nowPlayingOpen: false });
+    }
     set({ room: null, status: 'idle', chat: [], reactions: [], needsGesture: false });
   };
 

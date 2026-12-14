@@ -1,5 +1,6 @@
+import { ModeSwitch } from '../components/ModeSwitch.tsx';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { trackKey } from '@hush/shared';
 import { api } from '../api/client.ts';
@@ -24,6 +25,7 @@ function greeting(): string {
 }
 
 export function HomeScreen() {
+  const navigate = useNavigate();
   const user = useUser((s) => s.user);
   const playTracks = usePlayer((s) => s.playTracks);
   const playTrack = usePlayer((s) => s.playTrack);
@@ -36,15 +38,18 @@ export function HomeScreen() {
   return (
     <div className="pt-[max(env(safe-area-inset-top),20px)]">
       <header className="flex items-center justify-between px-5">
-        <h1 className="text-[28px] font-semibold">{greeting()}</h1>
+        <h1 className="text-[28px] font-semibold lg:pt-4 lg:text-[40px]">{greeting()}</h1>
         {user && (
-          <button type="button" onClick={() => setAccountOpen(true)} aria-label="Your account" className="press relative rounded-full">
+          <button type="button" onClick={() => navigate('/profile')} aria-label="Your profile" className="press relative rounded-full lg:hidden">
             <Avatar name={user.name} color={user.avatarColor} size={34} />
             {/* A quiet nudge until the account has a PIN (otherwise it only lives on this phone). */}
             {!user.hasPin && <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-bg bg-accent" />}
           </button>
         )}
       </header>
+      <div className="mt-4 px-5 lg:hidden">
+        <ModeSwitch id="home" className="w-fit" />
+      </div>
 
       <section className="mt-7">
         <h2 className="mb-3 px-5 text-[18px] font-semibold">Recently played</h2>
@@ -57,7 +62,7 @@ export function HomeScreen() {
             variants={staggerList}
             initial="hidden"
             animate="show"
-            className="no-scrollbar flex snap-x gap-4 overflow-x-auto scroll-px-5 px-5 pb-1"
+            className="no-scrollbar flex snap-x gap-4 overflow-x-auto scroll-px-5 px-5 pb-1 lg:grid lg:snap-none lg:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] lg:gap-x-6 lg:gap-y-7 lg:overflow-visible"
           >
             {recent.map((t, i) => (
               <TrackCard key={trackKey(t)} track={t} onPlay={() => playTracks(recent, i)} />
@@ -85,7 +90,7 @@ export function HomeScreen() {
         {loading ? (
           <TrackListSkeleton rows={6} />
         ) : picks.length ? (
-          <motion.ul variants={staggerList} initial="hidden" animate="show">
+          <motion.ul variants={staggerList} initial="hidden" animate="show" className="lg:grid lg:grid-cols-2 lg:gap-x-8">
             {picks.map((t) => (
               <TrackRow key={trackKey(t)} track={t} onPlay={() => playTrack(t)} />
             ))}

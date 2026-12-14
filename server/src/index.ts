@@ -10,6 +10,7 @@ import { accountRouter } from './routes/account.ts';
 import { healthRouter } from './routes/health.ts';
 import { importsRouter } from './routes/imports.ts';
 import { libraryRouter } from './routes/library.ts';
+import { meRouter } from './routes/me.ts';
 import { lyricsRouter } from './routes/lyrics.ts';
 import { musicRouter } from './routes/music.ts';
 import { cache } from './services.ts';
@@ -53,6 +54,7 @@ api.use(musicRouter);
 api.use(lyricsRouter);
 api.use(importsRouter);
 api.use(libraryRouter);
+api.use(meRouter);
 app.use('/api', api);
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });

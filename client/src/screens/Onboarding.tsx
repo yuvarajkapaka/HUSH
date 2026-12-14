@@ -1,3 +1,4 @@
+import { AmbientBackground } from '../components/AmbientBackground.tsx';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { api, ApiError } from '../api/client.ts';
@@ -51,10 +52,7 @@ export function Onboarding() {
 
   return (
     <div className="relative mx-auto flex min-h-full max-w-[440px] flex-col justify-center px-7 py-12">
-      <div
-        className="pointer-events-none absolute inset-0 -z-10 transition-[background] duration-500"
-        style={{ background: `radial-gradient(90% 55% at 50% 15%, ${mode === 'new' ? color : '#9D8CFF'}38, transparent 70%)` }}
-      />
+      <AmbientBackground intensity="vivid" tint={mode === 'new' ? color : '#9D8CFF'} />
       <motion.div variants={materialize} initial="hidden" animate="show">
         <h1 className="text-[40px] leading-tight font-semibold">Hush</h1>
         <p className="mt-2 text-[16px] text-muted">Music for you and your friends, in sync.</p>

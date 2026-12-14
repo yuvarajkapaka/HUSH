@@ -1,3 +1,4 @@
+import { spring } from '../lib/motion.ts';
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { LyricLine, Track } from '@hush/shared';
@@ -70,8 +71,9 @@ function SyncedLyrics({ lines }: { lines: LyricLine[] }) {
           }}
           type="button"
           onClick={() => seek(l.timeMs / 1000)}
-          animate={{ opacity: i === active ? 1 : 0.35, scale: i === active && !reduced ? 1.03 : 1 }}
-          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+          // Sung lines recede further than the ones still coming, so your eye finds the place.
+          animate={{ opacity: i === active ? 1 : i < active ? 0.22 : 0.42, scale: i === active && !reduced ? 1.03 : 1 }}
+          transition={spring}
           className="block w-full origin-left py-1.5 text-left font-display text-[22px] leading-snug font-semibold"
         >
           {l.text || '♪'}

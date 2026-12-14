@@ -165,9 +165,32 @@ input[type='range'] {
     transition: none;
     transform: none;
   }
+  /* Covers still crossfade (it tells you the song changed) but without the blur and zoom. */
+  .art-img {
+    filter: none !important;
+    transform: none !important;
+  }
   *,
   *::before,
   *::after {
     scroll-behavior: auto !important;
+  }
+}
+
+/* The accent eases between songs instead of snapping (registered so it can be transitioned). */
+@property --accent-smooth {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #9d8cff;
+}
+.ambient {
+  --accent-smooth: var(--accent);
+  transition: --accent-smooth 1.4s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* Mobile browsers: size to the visible viewport, so the address bar never covers the player. */
+@supports (height: 100dvh) {
+  #root {
+    height: 100dvh;
   }
 }

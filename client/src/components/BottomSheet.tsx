@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode } from 'react';
 import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react';
-import { EASE_DRAWER, EASE_IN } from '../lib/motion.ts';
+import { useIsDesktop } from '../hooks/useIsDesktop.ts';
+import { usePlayer } from '../stores/playerStore.ts';
+import { EASE_DRAWER, EASE_IN, spring } from '../lib/motion.ts';
 
 interface Props {
   open: boolean;
@@ -9,12 +11,18 @@ interface Props {
   label: string;
   /** Tailwind max-height class for the panel. */
   maxHeight?: string;
+  /** Desktop only: a centred `dialog` (default) or a `panel` docked to the right edge, near the player's right-hand controls. */
+  desktopAs?: 'dialog' | 'panel';
 }
 
 
-export function BottomSheet({ open, onClose, children, label, maxHeight = 'max-h-[80vh]' }: Props) {
+export function BottomSheet({ open, onClose, children, label, maxHeight = 'max-h-[80vh]', desktopAs = 'dialog' }: Props) {
   // Only the handle drags the sheet, so lists inside can scroll and reorder freely.
   const controls = useDragControls();
+  // On a wide screen a sheet becomes a centred dialog; on a phone it slides up from the bottom.
+  const desktop = useIsDesktop();
+  // The docked panel stops above the player bar, which Now Playing covers.
+  const overPlayer = usePlayer((s) => s.nowPlayingOpen);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -37,6 +45,34 @@ export function BottomSheet({ open, onClose, children, label, maxHeight = 'max-h
             exit={{ opacity: 0, transition: { duration: 0.2, ease: EASE_IN } }}
             onClick={onClose}
           />
+          {desktop && desktopAs === 'panel' ? (
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label={label}
+              // Slides in from the edge it lives on; leaves with a shorter move.
+              className={`absolute top-3 right-3 ${overPlayer ? 'bottom-3' : 'bottom-[100px]'} flex w-[400px] flex-col overflow-hidden rounded-[22px] border border-white/[0.06] bg-card pt-5 pb-3 shadow-[0_30px_80px_rgba(0,0,0,0.5)]`}
+              initial={{ opacity: 0, x: 28, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, x: 0, filter: 'blur(0px)', transition: spring }}
+              exit={{ opacity: 0, x: 14, filter: 'blur(2px)', transition: { duration: 0.18, ease: EASE_IN } }}
+            >
+              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+            </motion.div>
+          ) : desktop ? (
+            <div className="pointer-events-none absolute inset-0 grid place-items-center p-6">
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label={label}
+                className="pointer-events-auto flex max-h-[min(80vh,760px)] w-full max-w-[480px] flex-col overflow-hidden rounded-[24px] border border-white/[0.06] bg-card pt-5 pb-3 shadow-[0_30px_80px_rgba(0,0,0,0.55)]"
+                initial={{ opacity: 0, scale: 0.96, y: 10, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)', transition: spring }}
+                exit={{ opacity: 0, scale: 0.98, y: 4, transition: { duration: 0.16, ease: EASE_IN } }}
+              >
+                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+              </motion.div>
+            </div>
+          ) : (
           <motion.div
             role="dialog"
             aria-modal="true"
@@ -58,6 +94,7 @@ export function BottomSheet({ open, onClose, children, label, maxHeight = 'max-h
             </div>
             {children}
           </motion.div>
+          )}
         </div>
       )}
     </AnimatePresence>

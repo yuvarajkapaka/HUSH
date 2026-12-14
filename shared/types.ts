@@ -103,6 +103,42 @@ export interface HomeFeed {
   quickPicks: Track[];
 }
 
+/** One play in your listening history. */
+export interface HistoryEntry {
+  id: string;
+  /** ISO time the song started. */
+  playedAt: string;
+  track: Track;
+}
+
+export interface HistoryPage {
+  items: HistoryEntry[];
+  /** Pass as `before` for the next (older) page; null when there's nothing older. */
+  nextBefore: string | null;
+}
+
+export interface ArtistStat {
+  name: string;
+  plays: number;
+  /** Cover of the artist's most recent play, used as their picture. */
+  thumbnailUrl: string;
+}
+
+export interface Profile {
+  user: { id: string; name: string; avatarColor: string; createdAt: string; hasPin: boolean };
+  stats: {
+    plays: number;
+    /** Approximate: every play counted at full length. */
+    minutes: number;
+    songs: number;
+    artists: number;
+    liked: number;
+    playlists: number;
+  };
+  topArtists: ArtistStat[];
+  topTracks: { track: Track; plays: number }[];
+}
+
 /** Spotify when it works; YouTube Music while it doesn't (no keys, no Premium, outage). */
 export type CatalogueSource = 'spotify' | 'youtube';
 

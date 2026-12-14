@@ -1,7 +1,14 @@
+import { ProfileScreen } from './screens/ProfileScreen.tsx';
+import { HistoryScreen } from './screens/HistoryScreen.tsx';
 import { lazy, Suspense, useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE_OUT } from './lib/motion.ts';
+import { AmbientBackground } from './components/AmbientBackground.tsx';
+import { PlayerBar } from './components/desktop/PlayerBar.tsx';
+import { Sidebar } from './components/desktop/Sidebar.tsx';
+import { useIsDesktop } from './hooks/useIsDesktop.ts';
+import { useScrollMemory } from './hooks/useScrollMemory.ts';
 import { api } from './api/client.ts';
 import { installMediaSession } from './audio/mediaSession.ts';
 import { MiniPlayer } from './components/MiniPlayer.tsx';
@@ -54,54 +61,82 @@ export function App() {
     if (code) void useJam.getState().join(code);
   }, [userId]);
 
-  if (!user) return <Onboarding />;
+  if (!user)
+    return <Onboarding />;
   return <Shell />;
 }
 
 function Shell() {
   const nowPlayingOpen = usePlayer((s) => s.nowPlayingOpen);
   const location = useLocation();
-  return (
-    <div className="mx-auto flex h-full max-w-[560px] flex-col">
-      <main className="no-scrollbar flex-1 overflow-y-auto pb-[calc(var(--mini-h)+var(--tabbar-h)+var(--safe-bottom)+24px)]">
-        {/* Screens arrive with a short fade and rise. No exit animation: switching tabs stays instant.
-            Opacity and transform only, and no filter, so fixed-position sheets inside a screen are unaffected once it settles. */}
-        <motion.div
-          key={location.pathname}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.24, ease: EASE_OUT }}
-        >
-        <Routes location={location}>
-          <Route path="/" element={<HomeScreen />} />
-          <Route path="/search" element={<SearchScreen />} />
-          <Route path="/library" element={<LibraryScreen />} />
-          <Route path="/library/liked" element={<LikedScreen />} />
-          <Route path="/library/downloads" element={<DownloadsScreen />} />
-          <Route path="/playlist/:id" element={<PlaylistScreen />} />
-          <Route path="/album/:id" element={<AlbumScreen />} />
-          <Route path="/jam" element={<JamLanding />} />
-          <Route
-            path="/jam/:code"
-            element={
-              <Suspense fallback={null}>
-                <JamRoom />
-              </Suspense>
-            }
-          />
-          <Route path="*" element={<HomeScreen />} />
-        </Routes>
-        </motion.div>
-      </main>
-      <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[560px]">
-        <MiniPlayer />
-        <TabBar />
-      </div>
+  const desktop = useIsDesktop();
+  const scroller = useScrollMemory<HTMLElement>();
+
+  const routes = (
+    // Screens arrive with a short fade and rise. No exit animation: switching sections stays instant.
+    // Opacity and transform only (no filter), so fixed-position sheets inside a screen are unaffected once it settles.
+    <motion.div key={location.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: EASE_OUT }}>
+      <Routes location={location}>
+        <Route path="/" element={<HomeScreen />} />
+        <Route path="/search" element={<SearchScreen />} />
+        <Route path="/library" element={<LibraryScreen />} />
+        <Route path="/library/liked" element={<LikedScreen />} />
+        <Route path="/library/downloads" element={<DownloadsScreen />} />
+        <Route path="/playlist/:id" element={<PlaylistScreen />} />
+        <Route path="/album/:id" element={<AlbumScreen />} />
+        <Route path="/jam" element={<JamLanding />} />
+        <Route path="/profile" element={<ProfileScreen />} />
+        <Route path="/history" element={<HistoryScreen />} />
+        <Route
+          path="/jam/:code"
+          element={
+            <Suspense fallback={null}>
+              <JamRoom />
+            </Suspense>
+          }
+        />
+        <Route path="*" element={<HomeScreen />} />
+      </Routes>
+    </motion.div>
+  );
+
+  const overlays = (
+    <>
       <AnimatePresence>{nowPlayingOpen && <NowPlaying key="np" />}</AnimatePresence>
       <TrackSheet />
       <FloatingReactions />
       <HealthBanner />
       <Toast />
+    </>
+  );
+
+  if (desktop) {
+    // Desktop: sidebar, a wide scrolling page, and a full-width player bar.
+    return (
+      <div className="flex h-full flex-col">
+        <AmbientBackground reactive />
+        <div className="flex min-h-0 flex-1">
+          <Sidebar />
+          <main ref={scroller} className="no-scrollbar min-w-0 flex-1 overflow-y-auto rounded-tl-[22px] border-t border-l border-white/[0.05] bg-bg/40 pb-10">
+            <div className="mx-auto max-w-[1600px] px-4 xl:px-8">{routes}</div>
+          </main>
+        </div>
+        <PlayerBar />
+        {overlays}
+      </div>
+    );
+  }
+
+  // Phones and narrow windows, in the app or in a mobile browser.
+  return (
+    <div className="mx-auto flex h-full max-w-[560px] flex-col">
+      <AmbientBackground />
+      <main ref={scroller} className="no-scrollbar flex-1 overflow-y-auto pb-[calc(var(--mini-h)+var(--tabbar-h)+var(--safe-bottom)+24px)]">{routes}</main>
+      <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[560px]">
+        <MiniPlayer />
+        <TabBar />
+      </div>
+      {overlays}
     </div>
   );
 }

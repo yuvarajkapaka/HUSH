@@ -91,6 +91,14 @@ export const MoreIcon = make(
   </>,
 );
 export const PlusIcon = make(<path d="M12 5v14M5 12h14" />);
+export const HistoryIcon = make(
+  <>
+    <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" />
+    <path d="M3.5 4.5V8H7" />
+    <path d="M12 8v4.2l2.8 1.8" />
+  </>,
+);
+export const ChevronRightIcon = make(<path d="m9.5 6 6 6-6 6" />);
 export const CloseIcon = make(<path d="M6 6l12 12M18 6 6 18" />);
 export const ShareIcon = make(
   <>
@@ -149,6 +157,26 @@ export const CopyIcon = make(
   <>
     <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" />
     <path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2" />
+  </>,
+);
+export const HeadphonesIcon = make(
+  <>
+    <path d="M4 15v-3a8 8 0 0 1 16 0v3" />
+    <rect x="3.5" y="14" width="4.5" height="6.5" rx="1.6" />
+    <rect x="16" y="14" width="4.5" height="6.5" rx="1.6" />
+  </>,
+);
+export const VolumeIcon = make(
+  <>
+    <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" />
+    <path d="M15.5 9a4 4 0 0 1 0 6" />
+    <path d="M18.2 6.5a7.5 7.5 0 0 1 0 11" />
+  </>,
+);
+export const MuteIcon = make(
+  <>
+    <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" />
+    <path d="m16 9.5 5 5M21 9.5l-5 5" />
   </>,
 );
 export const MoonIcon = make(<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />);

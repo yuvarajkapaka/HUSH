@@ -1,4 +1,6 @@
 import type {
+  HistoryPage,
+  Profile,
   AlbumResult,
   AudioFormat,
   HealthStatus,
@@ -65,6 +67,10 @@ export const api = {
   setPin: (pin: string) => request<User>('/account/pin', { method: 'POST', ...json({ pin }) }),
   home: () => request<HomeFeed>('/home'),
   recordPlay: (track: Track) => request<void>('/history', { method: 'POST', ...json({ track }) }),
+  history: (before?: string) => request<HistoryPage>(`/history${before ? `?before=${enc(before)}` : ''}`),
+  removeHistory: (id: string) => request<void>(`/history/${enc(id)}`, { method: 'DELETE' }),
+  clearHistory: () => request<void>('/history', { method: 'DELETE' }),
+  profile: () => request<Profile>('/profile'),
   likes: () => request<Track[]>('/likes'),
   like: (track: Track) => request<void>(`/likes/${enc(track.videoId)}`, { method: 'POST', ...json({ track }) }),
   unlike: (id: string) => request<void>(`/likes/${enc(id)}`, { method: 'DELETE' }),

@@ -172,7 +172,9 @@ export function SearchScreen() {
             <EmptyState title="Nothing matched" body={`No ${result.type} for “${query}”. Try a different spelling.`} />
           ) : (
             <motion.ul
-              key={`${result.type}:${query}`}
+              // Keyed by tab only: the staggered cascade plays when results first appear or the tab
+              // changes, not on every keystroke. Rows new to a refined query simply fade up together.
+              key={result.type}
               variants={staggerList}
               initial="hidden"
               animate="show"
