@@ -9,7 +9,10 @@ $env:GRADLE_USER_HOME = "$tools\gradle-home"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 Set-Location $PSScriptRoot
 if ($HushHost) {
-  (Get-Content gradle.properties) -replace '^hushHost=.*', "hushHost=$HushHost" | Set-Content gradle.properties -Encoding ascii
+  # Kept in local.properties (gitignored) so your address never lands in git.
+  $lines = @(Get-Content local.properties -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch '^hush\.host=' })
+  $lines += "hush.host=$HushHost"
+  $lines | Set-Content local.properties -Encoding ascii
 }
 & "$tools\gradle\gradle-8.10.2\bin\gradle.bat" assembleRelease --no-daemon --console=plain -q
 Copy-Item app\build\outputs\apk\release\app-release.apk ..\Hush.apk -Force

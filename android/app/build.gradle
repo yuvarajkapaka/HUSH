@@ -1,6 +1,11 @@
 plugins { id 'com.android.application' }
 
-def host = project.property('hushHost')
+// Your Funnel address lives in android/local.properties (gitignored) as hush.host=…; gradle.properties only holds a placeholder.
+def localProps = new Properties()
+def localFile = rootProject.file('local.properties')
+if (localFile.exists()) localFile.withInputStream { localProps.load(it) }
+def host = localProps.getProperty('hush.host') ?: project.property('hushHost')
+if (host.contains('your-machine')) throw new GradleException('Set your Tailscale address: android\\build.ps1 -HushHost <machine>.<tailnet>.ts.net')
 def keyProps = new Properties()
 def keyFile = rootProject.file('keystore.properties')
 if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
