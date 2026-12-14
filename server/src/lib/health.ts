@@ -1,6 +1,7 @@
 import type { HealthStatus } from '@hush/shared';
 import { denoVersion, ytdlpVersion } from './ytdlp.ts';
-import { spotifyConfigured, spotifyHealth } from '../sources/spotify.ts';
+import { spotifyHealth } from '../sources/spotify.ts';
+import { noteSpotify } from '../sources/catalogue.ts';
 
 const CHECK_TTL_MS = 60_000;
 
@@ -27,9 +28,10 @@ async function check(): Promise<HealthStatus> {
   const [deno, spotify] = await Promise.all([denoVersion(), spotifyHealth()]);
   if (version && lastExtraction && !lastExtraction.ok) error = lastExtraction.error ?? 'Audio extraction is failing';
   const ytOk = version !== null && error === null;
+  if (spotify.configured) noteSpotify(spotify.ok, spotify.error); // switch back as soon as Spotify works
   return {
     ok: ytOk,
-    catalogue: spotifyConfigured() && spotify.ok ? 'spotify' : 'youtube',
+    catalogue: spotify.ok ? 'spotify' : 'youtube',
     spotify,
     ytdlp: { ok: ytOk, version, error },
     deno: { ok: deno !== null, version: deno },

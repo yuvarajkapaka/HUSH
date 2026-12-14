@@ -12,6 +12,7 @@ import { libraryRouter } from './routes/library.ts';
 import { lyricsRouter } from './routes/lyrics.ts';
 import { musicRouter } from './routes/music.ts';
 import { cache } from './services.ts';
+import { stopExtractor } from './lib/warmExtractor.ts';
 import { attachJam } from './jam/socket.ts';
 
 if (config.isProd && (!inviteEnabled() || config.inviteCode === 'change-me')) {
@@ -84,6 +85,7 @@ server.listen(config.port, () => {
 
 /* Exit promptly on restart/stop: open keep-alive sockets and streams must not hold the process. */
 function shutdown(): void {
+  stopExtractor();
   void io.close();
   server.close();
   server.closeAllConnections();

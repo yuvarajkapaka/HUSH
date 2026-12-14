@@ -87,10 +87,10 @@ export function scoreCandidate(sp: Track, yt: Track): number {
 }
 
 async function bestFor(query: string, sp: Track): Promise<{ track: Track; score: number } | null> {
-  const res = await youtube.search(query, 'songs').catch(() => null);
-  if (!res || res.type !== 'songs') return null;
+  const items = await youtube.findRecordings(query).catch(() => null);
+  if (!items) return null;
   let best: { track: Track; score: number } | null = null;
-  for (const cand of res.items.slice(0, 10)) {
+  for (const cand of items.slice(0, 10)) {
     const score = scoreCandidate(sp, cand);
     if (score > (best?.score ?? 0)) best = { track: cand, score };
   }

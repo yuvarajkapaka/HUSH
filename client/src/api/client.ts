@@ -50,8 +50,8 @@ export const api = {
   health: () => request<HealthStatus>('/health'),
   search: (q: string, type: SearchType, signal?: AbortSignal) =>
     request<SearchResponse>(`/search?q=${enc(q)}&type=${type}`, { signal }),
-  track: (id: string) => request<Track>(`/track/${enc(id)}`),
-  upNext: (id: string) => request<Track[]>(`/up-next/${enc(id)}`),
+  /** Songs to keep playing after `track` (Spotify, or YouTube Music while Spotify is unavailable). */
+  radio: (track: Track) => request<Track[]>('/radio', { method: 'POST', ...json({ track }) }),
   album: (id: string) => request<{ album: AlbumResult; tracks: Track[] }>(`/album/${enc(id)}`),
   resolve: (track: Track) => request<Track>('/resolve', { method: 'POST', ...json({ track }) }),
   importPlaylist: (url: string) => request<ImportJob>('/playlists/import', { method: 'POST', ...json({ url }) }),

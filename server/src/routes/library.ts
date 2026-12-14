@@ -1,11 +1,11 @@
 import { Router } from 'express';
-import type { HomeFeed, PlaylistDetail, PlaylistSummary, Track } from '@hush/shared';
+import { sameTrack, type HomeFeed, type PlaylistDetail, type PlaylistSummary, type Track } from '@hush/shared';
 import { prisma } from '../db.ts';
 import { assertVideoId, HttpError } from '../lib/http.ts';
 import { TtlCache } from '../lib/ttlCache.ts';
 import { requireUser, toTrack, upsertTrack, userIdOf } from '../lib/users.ts';
 import { parseName, parseTrack, parseUser } from '../lib/validate.ts';
-import { source } from '../services.ts';
+import { catalogue } from '../sources/catalogue.ts';
 
 export const libraryRouter = Router();
 
@@ -56,9 +56,9 @@ mine.get('/home', async (_req, res) => {
   let quickPicks: Track[] = quickPickCache.get(cacheKey) ?? [];
   if (!quickPicks.length) {
     try {
-      quickPicks = seed
-        ? (await source.getUpNext(seed)).filter((t) => !seen.has(t.videoId)).slice(0, 12)
-        : await source.search('top hits this week', 'songs').then((r) => (r.type === 'songs' ? r.items.slice(0, 12) : []));
+      const recent = recentlyPlayed[0];
+      const picks = recent ? await catalogue.radio(recent) : await catalogue.discover();
+      quickPicks = picks.filter((t) => !recentlyPlayed.some((r) => sameTrack(r, t))).slice(0, 12);
       quickPickCache.set(cacheKey, quickPicks);
     } catch {
       /* the feed still works without suggestions */
@@ -97,7 +97,8 @@ mine.post('/likes/:videoId', async (req, res) => {
   const userId = userIdOf(res);
   const videoId = assertVideoId(req.params.videoId);
   const body = req.body as { track?: unknown } | undefined;
-  const track = body?.track ? parseTrack(body.track) : await source.getTrack(videoId);
+  if (!body?.track) throw new HttpError(400, 'Missing track');
+  const track = parseTrack(body.track);
   if (track.videoId !== videoId) throw new HttpError(400, 'Track does not match');
   await upsertTrack(track);
   await prisma.like.upsert({

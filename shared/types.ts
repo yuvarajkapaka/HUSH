@@ -101,6 +101,7 @@ export interface HomeFeed {
   quickPicks: Track[];
 }
 
+/** Spotify when it works; YouTube Music while it doesn't (no keys, no Premium, outage). */
 export type CatalogueSource = 'spotify' | 'youtube';
 
 export interface ImportJob {
@@ -116,7 +117,7 @@ export interface ImportJob {
 
 export interface HealthStatus {
   ok: boolean;
-  /** Where search results come from: Spotify when keys are set, otherwise YouTube Music. */
+  /** Which catalogue search is using right now. */
   catalogue: CatalogueSource;
   spotify: { configured: boolean; ok: boolean; error: string | null };
   ytdlp: { ok: boolean; version: string | null; error: string | null };

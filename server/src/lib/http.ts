@@ -5,6 +5,8 @@ export class HttpError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    /** Machine-readable reason the client can act on, e.g. `spotify_unconfigured`. */
+    public readonly code?: string,
   ) {
     super(message);
   }
@@ -17,12 +19,13 @@ export function assertVideoId(id: unknown): string {
 }
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
-  const status = err instanceof HttpError ? err.status : 500;
-  const message = err instanceof Error ? err.message : 'Something went wrong';
-  if (status >= 500) console.error('[error]', err);
+  const known = err instanceof HttpError;
+  const status = known ? err.status : 500;
+  if (!known && status >= 500) console.error('[error]', err);
   if (res.headersSent) {
     res.end();
     return;
   }
-  res.status(status).json({ error: status >= 500 ? 'Something went wrong' : message });
+  // Only messages we wrote ourselves reach the client; anything unexpected stays generic.
+  res.status(status).json({ error: known ? err.message : 'Something went wrong', ...(known && err.code ? { code: err.code } : {}) });
 }

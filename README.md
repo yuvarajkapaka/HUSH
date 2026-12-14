@@ -3,7 +3,7 @@
 Ad-free music for you and your friends, running on your own laptop. Search, play at the best quality YouTube offers, build playlists, save songs for offline, and **Jam**: listen together in sync from different phones.
 
 - **Audio:** Opus ~160 kbps (YouTube format 251), falling back to AAC 128 kbps (140) on browsers without Opus (older iPhones). Never transcoded to MP3.
-- **Catalogue:** YouTube Music by default. Add Spotify keys and search, artwork and playlist import come from Spotify instead. Each song is matched to its YouTube audio by ISRC, then title, artist and duration (±12 s), and covers, live versions and remixes are rejected.
+- **Catalogue:** Spotify (search, albums, artwork, radio, playlist import). Each Spotify song is matched to its YouTube audio by ISRC, then title, artist and duration (±12 s); covers, live versions and remixes are rejected. While Spotify is unavailable (no keys yet, no Premium, an outage), Hush quietly uses YouTube Music and switches back by itself.
 - **Jam:** a 6-letter room code or QR. The server keeps the clock, and every phone corrects its own drift every 2 seconds, so you all hear the same second of the same song.
 
 ---
@@ -66,7 +66,7 @@ It prints a link like `https://random-words.trycloudflare.com`. Send it, plus th
 
 **On phones:** open the link → Share → **Add to Home Screen**. Hush then opens full-screen like an app.
 
-## 4. Optional: Spotify catalogue
+## 4. Spotify catalogue
 
 1. Go to https://developer.spotify.com/dashboard → **Create app** (any name; redirect URI `http://127.0.0.1:3001` and "Web API").
 2. Copy the **Client ID** and **Client secret** into `.env`:
@@ -74,7 +74,9 @@ It prints a link like `https://random-words.trycloudflare.com`. Send it, plus th
    SPOTIFY_CLIENT_ID=...
    SPOTIFY_CLIENT_SECRET=...
    ```
-3. Restart. Search now uses Spotify, and **Library → Import a Spotify playlist** works.
+3. Restart.
+
+**Spotify requires Premium:** it only serves its catalogue to apps whose owner has an active Premium subscription, and a change can take a few hours to apply. Until then, Search shows a small note and uses YouTube Music. Hush checks Spotify again every few minutes and moves over on its own. Playlist import works either way.
 
 Spotify only supplies song information. Its API has no audio, so playback always comes from YouTube.
 
@@ -90,7 +92,7 @@ npm run update:ytdlp
 
 | | |
 |---|---|
-| Audio cache | `server/cache/`, up to 5 GB (`CACHE_MAX_GB`). The least recently played songs are deleted first. Songs stream while they download, so the first play of a song takes a few seconds and replays are instant. |
+| Audio cache | `server/cache/`, up to 5 GB (`CACHE_MAX_GB`). The least recently played songs are deleted first. Songs stream while they download: a new song takes ~5 s to start (a warm yt-dlp helper skips Python start-up; the top search result is prepared before you tap it), and replays are instant. |
 | Offline | Download any playlist, album or Liked songs to the phone (the ⬇ button). Downloads include lyrics and play with no connection. |
 | Sound | Now Playing → sliders icon: 5-band EQ, presets, and "Even out volume" (compressor). iPhones skip EQ so lock-screen playback keeps working. |
 | Lyrics | Synced lyrics from [LRCLIB](https://lrclib.net). Tap a line to jump to it. |

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { isResolved, type Track } from '@hush/shared';
+import { isResolved, sameTrack, type Track } from '@hush/shared';
 import { api } from '../api/client.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
 import { ensureResolved } from '../lib/resolve.ts';
@@ -118,11 +118,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     );
   };
 
-  /** Appends "radio" songs from YouTube Music's up-next when the queue runs dry. */
+  /** Appends "radio" songs related to `seed` when the queue runs dry. */
   const extendWithRadio = async (seed: Track): Promise<boolean> => {
     try {
-      const known = new Set(get().queue.map((e) => e.track.videoId));
-      const more = (await api.upNext(seed.videoId)).filter((t) => !known.has(t.videoId)).slice(0, 25);
+      const queued = get().queue.map((e) => e.track);
+      const more = (await api.radio(seed)).filter((t) => !queued.some((q) => sameTrack(q, t))).slice(0, 25);
       if (!more.length) return false;
       const entries = more.map(entry);
       set((s) => ({ queue: [...s.queue, ...entries], original: [...s.original, ...entries] }));

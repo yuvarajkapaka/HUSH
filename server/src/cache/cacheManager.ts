@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import type { Request, Response } from 'express';
 import type { AudioFormat } from '@hush/shared';
 import { VIDEO_ID_RE } from '@hush/shared';
-import type { AudioDownload, SourceAdapter } from '../sources/SourceAdapter.ts';
+import type { AudioDownload, AudioSource } from '../sources/SourceAdapter.ts';
 import { mimeFor } from '../sources/youtube.ts';
 import { recordExtraction } from '../lib/health.ts';
 import { HttpError } from '../lib/http.ts';
@@ -43,7 +43,7 @@ export class CacheManager {
   private videoLocks = new Map<string, Promise<void>>();
 
   constructor(
-    private readonly source: SourceAdapter,
+    private readonly source: AudioSource,
     private readonly dir: string,
     private readonly maxBytes: number,
   ) {}
@@ -372,6 +372,8 @@ export class CacheManager {
 /** Waits for the socket to accept more data (or close), without leaking listeners. */
 function drained(res: Response): Promise<void> {
   return new Promise((resolve) => {
+    // Already gone: 'close' has fired and will not fire again.
+    if (res.destroyed || res.writableEnded) return resolve();
     const done = () => {
       res.off('drain', done);
       res.off('close', done);

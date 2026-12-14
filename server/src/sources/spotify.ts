@@ -1,4 +1,5 @@
 import type { AlbumResult, ArtistResult, Track } from '@hush/shared';
+import { SPOTIFY_ID_RE } from '@hush/shared';
 import { config } from '../config.ts';
 import { TtlCache } from '../lib/ttlCache.ts';
 import type { SearchResults } from './SourceAdapter.ts';
@@ -71,10 +72,14 @@ export class SpotifyError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly reason?: 'premium',
   ) {
     super(message);
   }
 }
+
+const PREMIUM_MESSAGE =
+  'Spotify only lets apps owned by a Premium account use its catalogue. Upgrade the Spotify account that created the app (it can take a few hours to apply), or create the app from a Premium account.';
 
 async function sp<T>(path: string, attempt = 0): Promise<T> {
   const res = await fetch(path.startsWith('http') ? path : `${API}${path}`, {
@@ -90,7 +95,12 @@ async function sp<T>(path: string, attempt = 0): Promise<T> {
     await new Promise((r) => setTimeout(r, wait));
     return sp<T>(path, attempt + 1);
   }
-  if (!res.ok) throw new SpotifyError(res.status, `Spotify request failed (${res.status})`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    // Spotify serves its Web API only to apps whose owner has an active Premium subscription.
+    if (res.status === 403 && /premium subscription required/i.test(body)) throw new SpotifyError(403, PREMIUM_MESSAGE, 'premium');
+    throw new SpotifyError(res.status, `Spotify request failed (${res.status})`);
+  }
   return (await res.json()) as T;
 }
 
@@ -117,7 +127,92 @@ export function toTrack(t: SpTrack, album?: SpAlbum): Track | null {
 const nonNull = <T>(x: T | null): x is T => x !== null;
 const searchCache = new TtlCache<string, SearchResults>(300, 10 * 60_000);
 
+const radioCache = new TtlCache<string, Track[]>(300, 30 * 60_000);
+const discoverCache = new TtlCache<string, Track[]>(4, 60 * 60_000);
+
+async function searchTracks(q: string, limit = 20, offset = 0): Promise<Track[]> {
+  const path = (n: number) => `/search?q=${encodeURIComponent(q)}&type=track&limit=${n}&offset=${offset}`;
+  let body: { tracks?: { items: SpTrack[] } };
+  try {
+    body = await sp(path(limit));
+  } catch (e) {
+    if (e instanceof SpotifyError && e.status === 400) body = await sp(path(10));
+    else throw e;
+  }
+  return (body.tracks?.items ?? []).map((t) => toTrack(t)).filter(nonNull);
+}
+
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/\(.*?\)|\[.*?\]|-.*$/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/** Takes one from each list in turn, skipping repeats of the same song. */
+function interleave(pools: Track[][], exclude: Track): Track[] {
+  const seen = new Set<string>([exclude.spotifyId ?? '', `${norm(exclude.title)}|${norm(exclude.artist.split(',')[0] ?? '')}`]);
+  const out: Track[] = [];
+  for (let i = 0; pools.some((p) => i < p.length); i++) {
+    for (const pool of pools) {
+      const t = pool[i];
+      if (!t) continue;
+      const k = `${norm(t.title)}|${norm(t.artist.split(',')[0] ?? '')}`;
+      if (seen.has(t.spotifyId ?? '') || seen.has(k)) continue;
+      seen.add(t.spotifyId ?? '');
+      seen.add(k);
+      out.push(t);
+    }
+  }
+  return out;
+}
+
 export const spotify = {
+  /**
+   * Songs to play after `seed`. Spotify retired its recommendations and related-artists APIs
+   * for new apps, so this mixes the seed's artists with their genres for variety.
+   */
+  async radio(seed: Track): Promise<Track[]> {
+    const key = seed.spotifyId ?? `${seed.title}|${seed.artist}`.toLowerCase();
+    const hit = radioCache.get(key);
+    if (hit) return hit;
+
+    let artists: SpArtist[] = [];
+    if (seed.spotifyId && SPOTIFY_ID_RE.test(seed.spotifyId)) {
+      artists = (await sp<SpTrack>(`/tracks/${seed.spotifyId}`).catch(() => null))?.artists ?? [];
+    }
+    if (!artists.length) {
+      const name = seed.artist.split(',')[0]?.trim();
+      if (name) {
+        const r = await sp<{ artists?: { items: SpArtist[] } }>(`/search?q=${encodeURIComponent(name)}&type=artist&limit=1`).catch(() => null);
+        artists = r?.artists?.items.slice(0, 1) ?? [];
+      }
+    }
+
+    const pools: Track[][] = [];
+    for (const a of artists.slice(0, 2)) pools.push(await searchTracks(`artist:"${a.name}"`).catch(() => []));
+    const primary = artists[0];
+    const genres = primary ? ((await sp<SpArtist>(`/artists/${primary.id}`).catch(() => null))?.genres ?? []) : [];
+    for (const g of genres.slice(0, 2)) {
+      // A random page so the same genre doesn't always give the same songs.
+      pools.push(await searchTracks(`genre:"${g}"`, 20, Math.floor(Math.random() * 40)).catch(() => []));
+    }
+    // Spread genre picks between the artist's own songs.
+    const mixed = interleave(pools.length > 1 ? [pools[0] ?? [], ...pools.slice(1)] : pools, seed).slice(0, 30);
+    radioCache.set(key, mixed);
+    return mixed;
+  },
+
+  /** Something to play on a fresh account: popular songs from this year. */
+  async discover(): Promise<Track[]> {
+    const year = new Date().getFullYear();
+    const hit = discoverCache.get(String(year));
+    if (hit) return hit;
+    const tracks = await searchTracks(`year:${year}`);
+    discoverCache.set(String(year), tracks);
+    return tracks;
+  },
+
   async search(query: string, type: 'songs' | 'artists' | 'albums'): Promise<SearchResults> {
     const key = `${type}:${query.toLowerCase()}`;
     const hit = searchCache.get(key);
@@ -250,7 +345,8 @@ interface EmbedEntity {
 export async function spotifyHealth(): Promise<{ configured: boolean; ok: boolean; error: string | null }> {
   if (!spotifyConfigured()) return { configured: false, ok: false, error: null };
   try {
-    await getToken();
+    // Logging in isn't enough: Spotify can accept the keys and still refuse catalogue requests.
+    await sp('/search?q=a&type=track&limit=1');
     return { configured: true, ok: true, error: null };
   } catch (e) {
     return { configured: true, ok: false, error: e instanceof Error ? e.message : String(e) };

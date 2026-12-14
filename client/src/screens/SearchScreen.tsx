@@ -3,6 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, type Variants } from 'motion/react';
 import { trackKey, type SearchResponse, type SearchType } from '@hush/shared';
 import { api } from '../api/client.ts';
+import { audioEngine } from '../audio/audioEngine.ts';
+import { ensureResolved } from '../lib/resolve.ts';
 import { Artwork } from '../components/Artwork.tsx';
 import { EmptyState } from '../components/EmptyState.tsx';
 import { CloseIcon, SearchIcon } from '../components/icons.tsx';
@@ -33,10 +35,39 @@ export function SearchScreen() {
   const query = useDebounced(input.trim(), 300);
   const [result, setResult] = useState<SearchResponse | null>(null);
   const [status, setStatus] = useState<Status>('idle');
+  const [sourceNote, setSourceNote] = useState<string | null>(null);
+
+  // Spotify keys set but Spotify refusing (e.g. no Premium): say where results come from meanwhile.
+  useEffect(() => {
+    api
+      .health()
+      .then((h) => {
+        if (h.spotify.configured && h.catalogue === 'youtube') {
+          setSourceNote(
+            /premium/i.test(h.spotify.error ?? '')
+              ? 'Showing YouTube Music results: Spotify needs Premium on the account that owns the app. Hush switches to Spotify by itself once it works.'
+              : 'Showing YouTube Music results while Spotify is unavailable.',
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [recent, setRecent] = useState(getRecentSearches);
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const playTrack = usePlayer((s) => s.playTrack);
+
+  // Get the top song ready while the person reads the results: tapping it then starts much sooner.
+  const topSong = result?.type === 'songs' ? (result.items[0] ?? null) : null;
+  useEffect(() => {
+    if (!topSong || status !== 'done') return;
+    const timer = setTimeout(() => {
+      void ensureResolved(topSong)
+        .then((t) => api.prefetch(t.videoId, audioEngine.format))
+        .catch(() => {});
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [topSong, status]);
 
   // Focus the field on arrival, unless we're restoring an earlier search.
   const initialQuery = useRef(params.get('q'));
@@ -115,6 +146,8 @@ export function SearchScreen() {
           </button>
         )}
       </label>
+
+      {sourceNote && <p className="mt-2 px-1 text-[12px] leading-snug text-faint">{sourceNote}</p>}
 
       <div className="mt-4 mb-2">
         <Segmented id="search-type" options={TYPES} value={type} onChange={setType} />
@@ -199,7 +232,7 @@ function RecentSearches({ items, onPick, onClear }: { items: string[]; onPick: (
       <EmptyState
         icon={<SearchIcon />}
         title="Find something to play"
-        body="Search YouTube Music's whole catalogue. Ad-free, in the best quality available."
+        body="Every song, ad-free, in the best quality available."
       />
     );
   }

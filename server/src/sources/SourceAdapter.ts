@@ -1,4 +1,4 @@
-import type { AlbumResult, ArtistResult, AudioFormat, SearchType, Track } from '@hush/shared';
+import type { AlbumResult, ArtistResult, AudioFormat, Track } from '@hush/shared';
 
 export interface AudioInfo {
   formatId: string;
@@ -24,11 +24,10 @@ export type SearchResults =
   | { type: 'artists'; items: ArtistResult[] }
   | { type: 'albums'; items: AlbumResult[] };
 
-export interface SourceAdapter {
-  search(query: string, type: SearchType): Promise<SearchResults>;
-  getTrack(id: string): Promise<Track>;
-  getUpNext(id: string): Promise<Track[]>;
-  getAlbum(id: string): Promise<{ album: AlbumResult; tracks: Track[] }>;
+/** Where audio comes from. The catalogue itself is Spotify (sources/spotify.ts). */
+export interface AudioSource {
+  /** Candidate uploads for a "title artist" query, for the matcher to score. */
+  findRecordings(query: string): Promise<Track[]>;
   /** Starts downloading audio for `id` into `destFile`, preferring `format`. */
   getAudioStream(id: string, format: AudioFormat, destFile: string): AudioDownload;
 }

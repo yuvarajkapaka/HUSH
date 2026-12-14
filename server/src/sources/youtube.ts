@@ -2,11 +2,12 @@ import { Innertube } from 'youtubei.js';
 import type { AlbumResult, ArtistResult, AudioFormat, SearchType, Track } from '@hush/shared';
 import { VIDEO_ID_RE } from '@hush/shared';
 import { spawnYtdlp } from '../lib/ytdlp.ts';
+import { warmDownload } from '../lib/warmExtractor.ts';
 import { TtlCache } from '../lib/ttlCache.ts';
-import type { AudioDownload, AudioInfo, SearchResults, SourceAdapter } from './SourceAdapter.ts';
+import type { AudioDownload, AudioInfo, AudioSource, SearchResults } from './SourceAdapter.ts';
 
 /* ------------------------------------------------------------------ */
-/* youtubei.js — search & metadata                                     */
+/* youtubei.js — finding the recording                                     */
 /* ------------------------------------------------------------------ */
 
 /** The subset of youtubei.js node fields we read. Nodes vary by type, so every field is optional. */
@@ -80,8 +81,8 @@ function toTrack(item: LooseItem, fallback?: Partial<Track>): Track | null {
 const loose = (x: unknown): LooseItem => x as LooseItem;
 const nonNull = <T>(x: T | null): x is T => x !== null;
 
+const recordingCache = new TtlCache<string, Track[]>(500, 30 * 60_000);
 const searchCache = new TtlCache<string, SearchResults>(300, 10 * 60_000);
-const trackCache = new TtlCache<string, Track>(2000, 60 * 60_000);
 const upNextCache = new TtlCache<string, Track[]>(300, 30 * 60_000);
 
 /* ------------------------------------------------------------------ */
@@ -106,7 +107,8 @@ function parseNum(v: string | undefined): number | null {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
 }
 
-function startDownload(id: string, format: AudioFormat, destFile: string): AudioDownload {
+/** Slow path: one yt-dlp process per song, which downloads the file itself. */
+function cliDownload(id: string, format: AudioFormat, destFile: string): AudioDownload {
   const listeners: ((n: number) => void)[] = [];
   let resolveInfo!: (i: AudioInfo) => void;
   let rejectInfo!: (e: Error) => void;
@@ -128,6 +130,9 @@ function startDownload(id: string, format: AudioFormat, destFile: string): Audio
       'download:HUSHPROG %(progress.downloaded_bytes)s',
       '-f',
       FORMAT_SELECTORS[format],
+      // Only plain https audio formats are used; the HLS/DASH manifests just cost time.
+      '--extractor-args',
+      'youtube:skip=hls,dash',
       '--no-part',
       '--fixup',
       'never',
@@ -189,10 +194,90 @@ function startDownload(id: string, format: AudioFormat, destFile: string): Audio
 }
 
 /* ------------------------------------------------------------------ */
+/* Fast path: warm in-process yt-dlp, CLI as the fallback            */
+/* ------------------------------------------------------------------ */
+
+/** Warm helper first; if it fails before any audio arrives, the CLI takes over cleanly. */
+function startDownload(id: string, format: AudioFormat, destFile: string): AudioDownload {
+  const listeners: ((n: number) => void)[] = [];
+  const emit = (n: number) => {
+    for (const l of listeners) l(n);
+  };
+  let resolveInfo!: (i: AudioInfo) => void;
+  let rejectInfo!: (e: Error) => void;
+  const info = new Promise<AudioInfo>((res, rej) => {
+    resolveInfo = res;
+    rejectInfo = rej;
+  });
+  info.catch(() => {});
+  let infoSent = false;
+  let aborted = false;
+  let current: { cancel(): void } | null = null;
+
+  const done = (async () => {
+    const warm = warmDownload(id, format, destFile, {
+      onInfo: (i) => {
+        infoSent = true;
+        resolveInfo({ formatId: i.formatId, ext: i.ext, mimeType: mimeFor(i.ext), size: i.size });
+      },
+      onProgress: emit,
+    });
+    current = warm;
+    try {
+      await warm.done;
+      return;
+    } catch (e) {
+      if (infoSent || aborted) throw e;
+      console.warn(`[hush] warm download failed for ${id} (${e instanceof Error ? e.message : String(e)}); using yt-dlp CLI`);
+    }
+    const fb = cliDownload(id, format, destFile);
+    current = { cancel: () => fb.abort() };
+    fb.onProgress(emit);
+    fb.info.then(resolveInfo, rejectInfo);
+    await fb.done;
+  })();
+  done.catch((e: unknown) => rejectInfo(e instanceof Error ? e : new Error(String(e))));
+
+  return {
+    info,
+    done,
+    onProgress: (cb) => listeners.push(cb),
+    abort: () => {
+      aborted = true;
+      (current as { cancel(): void } | null)?.cancel();
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* Adapter                                                             */
 /* ------------------------------------------------------------------ */
 
-export const youtube: SourceAdapter = {
+/**
+ * YouTube is only the audio source now: the catalogue (search, albums, radio) is Spotify.
+ * The matcher uses `findRecordings` to find the exact YouTube upload of a Spotify track.
+ */
+export const youtube: AudioSource = {
+  async findRecordings(query: string): Promise<Track[]> {
+    const key = query.toLowerCase();
+    const hit = recordingCache.get(key);
+    if (hit) return hit;
+    const api = await yt();
+    const res = await api.music.search(query, { type: 'song' });
+    const items = (res.songs?.contents ?? []).map((n) => toTrack(loose(n))).filter(nonNull);
+    recordingCache.set(key, items);
+    return items;
+  },
+
+  getAudioStream: startDownload,
+};
+
+/* ------------------------------------------------------------------ */
+/* Fallback catalogue (YouTube Music), used only while Spotify is      */
+/* unavailable — see sources/catalogue.ts                              */
+/* ------------------------------------------------------------------ */
+
+export const youtubeCatalogue = {
   async search(query: string, type: SearchType): Promise<SearchResults> {
     const key = `${type}:${query.toLowerCase()}`;
     const hit = searchCache.get(key);
@@ -200,33 +285,19 @@ export const youtube: SourceAdapter = {
     const api = await yt();
     let result: SearchResults;
     if (type === 'songs') {
-      const res = await api.music.search(query, { type: 'song' });
-      const items = (res.songs?.contents ?? []).map((n) => toTrack(loose(n))).filter(nonNull);
-      for (const t of items) trackCache.set(t.videoId, t);
-      result = { type, items };
+      result = { type, items: await youtube.findRecordings(query) };
     } else if (type === 'artists') {
       const res = await api.music.search(query, { type: 'artist' });
       const items: ArtistResult[] = (res.artists?.contents ?? []).map((n) => {
         const a = loose(n);
-        return {
-          id: a.id ?? '',
-          name: a.name ?? text(a.title),
-          thumbnailUrl: bestThumb(a),
-          subtitle: a.subtitle ? text(a.subtitle) : null,
-        };
+        return { id: a.id ?? '', name: a.name ?? text(a.title), thumbnailUrl: bestThumb(a), subtitle: a.subtitle ? text(a.subtitle) : null };
       });
       result = { type, items: items.filter((a) => a.id && a.name) };
     } else {
       const res = await api.music.search(query, { type: 'album' });
       const items: AlbumResult[] = (res.albums?.contents ?? []).map((n) => {
         const a = loose(n);
-        return {
-          id: a.id ?? '',
-          title: text(a.title),
-          artist: artistOf(a),
-          year: a.year ?? null,
-          thumbnailUrl: bestThumb(a),
-        };
+        return { id: a.id ?? '', title: text(a.title), artist: artistOf(a), year: a.year ?? null, thumbnailUrl: bestThumb(a) };
       });
       result = { type, items: items.filter((a) => a.id && a.title) };
     }
@@ -234,55 +305,38 @@ export const youtube: SourceAdapter = {
     return result;
   },
 
-  async getTrack(id: string): Promise<Track> {
-    const hit = trackCache.get(id);
+  /** YouTube Music's own "up next" radio for a video. */
+  async upNext(videoId: string): Promise<Track[]> {
+    const hit = upNextCache.get(videoId);
     if (hit) return hit;
-    // Up-next's first entry is the song itself and, unlike getInfo, includes the album.
-    const queue = await this.getUpNext(id).catch(() => [] as Track[]);
-    const self = trackCache.get(id);
-    if (self) return self;
-    const info = await (await yt()).music.getInfo(id);
-    const b = info.basic_info;
-    const track = toTrack(
-      loose({ id, title: b.title, author: b.author, duration: b.duration, thumbnail: b.thumbnail }),
-      { album: queue[0]?.album ?? null },
-    );
-    if (!track) throw new Error('Track not found');
-    trackCache.set(id, track);
-    return track;
-  },
-
-  async getUpNext(id: string): Promise<Track[]> {
-    const hit = upNextCache.get(id);
-    if (hit) return hit;
-    const panel = await (await yt()).music.getUpNext(id, true);
-    const all = panel.contents.map((n) => toTrack(loose(n))).filter(nonNull);
-    const self = all.find((t) => t.videoId === id);
-    if (self) trackCache.set(id, self);
-    const rest = all.filter((t) => t.videoId !== id);
-    for (const t of rest) trackCache.set(t.videoId, t);
-    upNextCache.set(id, rest);
+    const panel = await (await yt()).music.getUpNext(videoId, true);
+    const rest = panel.contents
+      .map((n) => toTrack(loose(n)))
+      .filter(nonNull)
+      .filter((t) => t.videoId !== videoId);
+    upNextCache.set(videoId, rest);
     return rest;
   },
 
-  async getAlbum(id: string) {
+  /** Radio for any track; Spotify tracks without audio yet are looked up by name first. */
+  async radio(seed: Track): Promise<Track[]> {
+    let id = seed.videoId;
+    if (!id) id = (await youtube.findRecordings(`${seed.title} ${seed.artist.split(',')[0] ?? ''}`))[0]?.videoId ?? '';
+    return id ? this.upNext(id) : [];
+  },
+
+  async discover(): Promise<Track[]> {
+    const r = await this.search('top hits this week', 'songs');
+    return r.type === 'songs' ? r.items : [];
+  },
+
+  async getAlbum(id: string): Promise<{ album: AlbumResult; tracks: Track[] }> {
     const album = await (await yt()).music.getAlbum(id);
     const header = loose(album.header);
     const cover = bestThumb(header);
     const artist = artistOf(header);
-    const meta: AlbumResult = {
-      id,
-      title: text(header.title),
-      artist,
-      year: header.year ?? null,
-      thumbnailUrl: cover,
-    };
-    const tracks = album.contents
-      .map((n) => toTrack(loose(n), { artist, album: meta.title, thumbnailUrl: cover }))
-      .filter(nonNull);
-    for (const t of tracks) trackCache.set(t.videoId, t);
+    const meta: AlbumResult = { id, title: text(header.title), artist, year: header.year ?? null, thumbnailUrl: cover };
+    const tracks = album.contents.map((n) => toTrack(loose(n), { artist, album: meta.title, thumbnailUrl: cover })).filter(nonNull);
     return { album: meta, tracks };
   },
-
-  getAudioStream: startDownload,
 };
