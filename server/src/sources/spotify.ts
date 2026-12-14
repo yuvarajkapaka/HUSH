@@ -274,7 +274,13 @@ export const spotify = {
   },
 
   /** Public playlist tracks via the API, falling back to the public embed page. */
-  async getPlaylist(id: string): Promise<{ name: string; tracks: Track[] }> {
+  /**
+   * A playlist's songs. Tries the Web API first (full list, per-song artwork); if that fails for any
+   * reason (no keys, the Premium rule, rate limits, Spotify down) it reads the public embed page instead.
+   * `sharedCover` means every song carries the playlist cover for now (see trackArtwork).
+   */
+  async getPlaylist(id: string): Promise<{ name: string; tracks: Track[]; sharedCover: boolean }> {
+    if (!spotifyConfigured()) return playlistFromEmbed(id);
     try {
       const meta = await sp<{ name: string }>(`/playlists/${id}?fields=name`);
       const tracks: Track[] = [];
@@ -287,11 +293,10 @@ export const spotify = {
         }
         next = page.next;
       }
-      return { name: meta.name, tracks };
+      return { name: meta.name, tracks, sharedCover: false };
     } catch (e) {
-      // Spotify's own editorial playlists aren't served to new developer apps (404).
-      if (e instanceof SpotifyError && (e.status === 404 || e.status === 403)) return playlistFromEmbed(id);
-      throw e;
+      console.warn(`[import] Spotify Web API failed for ${id} (${e instanceof Error ? e.message.slice(0, 80) : e}); reading the public embed instead`);
+      return playlistFromEmbed(id);
     }
   },
 };
@@ -301,7 +306,7 @@ export const spotify = {
  * as JSON inside the page. Metadata only (title, artists, duration), and limited to what the
  * widget shows (about 100 songs).
  */
-async function playlistFromEmbed(id: string): Promise<{ name: string; tracks: Track[] }> {
+async function playlistFromEmbed(id: string): Promise<{ name: string; tracks: Track[]; sharedCover: boolean }> {
   const res = await fetch(`https://open.spotify.com/embed/playlist/${id}`, {
     headers: { 'User-Agent': 'Mozilla/5.0 (Hush personal music player)' },
     signal: AbortSignal.timeout(12_000),
@@ -314,7 +319,8 @@ async function playlistFromEmbed(id: string): Promise<{ name: string; tracks: Tr
     props?: { pageProps?: { state?: { data?: { entity?: EmbedEntity } } } };
   };
   const entity = data.props?.pageProps?.state?.data?.entity;
-  if (!entity?.trackList) throw new SpotifyError(502, 'Could not read this playlist');
+  // A missing, deleted or private playlist still gets a 200 page, just without a track list.
+  if (!entity?.trackList) throw new SpotifyError(404, 'Playlist not found or private');
   const art = cover(entity.coverArt?.sources?.map((s) => ({ url: s.url, width: s.width ?? null })));
   const tracks = entity.trackList
     .map((t): Track | null => {
@@ -332,7 +338,35 @@ async function playlistFromEmbed(id: string): Promise<{ name: string; tracks: Tr
       };
     })
     .filter(nonNull);
-  return { name: entity.name ?? entity.title ?? 'Imported playlist', tracks };
+  return { name: entity.name ?? entity.title ?? 'Imported playlist', tracks, sharedCover: true };
+}
+
+const artCache = new Map<string, string | null>();
+
+/**
+ * One song's own cover via Spotify's public oEmbed endpoint (no keys, no Premium), upgraded from
+ * 300px to the 640px version of the same image. Null if Spotify doesn't answer quickly.
+ */
+export async function trackArtwork(spotifyId: string): Promise<string | null> {
+  if (!/^[A-Za-z0-9]{22}$/.test(spotifyId)) return null;
+  if (artCache.has(spotifyId)) return artCache.get(spotifyId) ?? null;
+  let url: string | null = null;
+  try {
+    const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(`https://open.spotify.com/track/${spotifyId}`)}`, {
+      signal: AbortSignal.timeout(4_000),
+    });
+    if (res.ok) {
+      const thumb = ((await res.json()) as { thumbnail_url?: unknown }).thumbnail_url;
+      const hash = typeof thumb === 'string' ? /\/image\/(ab67616d[0-9a-f]{8})([0-9a-f]{24,})$/.exec(thumb) : null;
+      // ab67616d00001e02… is the 300px album image; ab67616d0000b273… is the 640px one.
+      url = hash ? `https://i.scdn.co/image/ab67616d0000b273${hash[2]}` : typeof thumb === 'string' && thumb.startsWith('https://') ? thumb : null;
+    }
+  } catch {
+    /* slow or offline: keep the playlist cover */
+  }
+  if (artCache.size > 5000) artCache.clear();
+  artCache.set(spotifyId, url);
+  return url;
 }
 
 interface EmbedEntity {

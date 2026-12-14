@@ -92,7 +92,7 @@ npm run serve                   # Hush itself; the APK needs this running
    ```
 3. Restart.
 
-**Spotify requires Premium:** it only serves its catalogue to apps whose owner has an active Premium subscription, and a change can take a few hours to apply. Until then, Search shows a small note and uses YouTube Music. Hush checks Spotify again every few minutes and moves over on its own. Playlist import works either way.
+**Spotify requires Premium:** it only serves its catalogue to apps whose owner has an active Premium subscription, and a change can take a few hours to apply. Until then, Search shows a small note and uses YouTube Music. Hush checks Spotify again every few minutes and moves over on its own. Playlist import works either way, even with no keys: if Spotify's API refuses, Hush reads the playlist's public page (public playlists only, up to 100 songs) and fetches each song's own cover.
 
 Spotify only supplies song information. Its API has no audio, so playback always comes from YouTube.
 
