@@ -1,4 +1,5 @@
 import { Innertube } from 'youtubei.js';
+import { rememberTrack, type TrackInfo } from '../lib/trackInfo.ts';
 import type { AlbumResult, ArtistResult, AudioFormat, SearchType, Track } from '@hush/shared';
 import { VIDEO_ID_RE } from '@hush/shared';
 import { spawnYtdlp } from '../lib/ytdlp.ts';
@@ -68,7 +69,7 @@ function toTrack(item: LooseItem, fallback?: Partial<Track>): Track | null {
   const videoId = item.video_id ?? item.id;
   if (!videoId || !VIDEO_ID_RE.test(videoId)) return null;
   const album = typeof item.album === 'string' ? item.album : (item.album?.name ?? null);
-  return {
+  const track: Track = {
     videoId,
     title: text(item.title) || 'Untitled',
     artist: artistOf(item) || fallback?.artist || 'Unknown artist',
@@ -76,6 +77,8 @@ function toTrack(item: LooseItem, fallback?: Partial<Track>): Track | null {
     thumbnailUrl: bestThumb(item) || fallback?.thumbnailUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
     durationSec: durationOf(item),
   };
+  rememberTrack(track);
+  return track;
 }
 
 const loose = (x: unknown): LooseItem => x as LooseItem;
@@ -257,6 +260,17 @@ function startDownload(id: string, format: AudioFormat, destFile: string): Audio
  * YouTube is only the audio source now: the catalogue (search, albums, radio) is Spotify.
  * The matcher uses `findRecordings` to find the exact YouTube upload of a Spotify track.
  */
+/** YouTube's own title, channel and length for a video (for the JioSaavn lookup). */
+export async function videoMeta(videoId: string): Promise<TrackInfo | null> {
+  if (!VIDEO_ID_RE.test(videoId)) return null;
+  const api = await yt();
+  const b = (await api.getBasicInfo(videoId)).basic_info;
+  if (!b.title || !b.duration) return null;
+  const info = { title: b.title, artist: (b.author ?? '').replace(/\s+-\s+Topic$/i, ''), durationSec: b.duration };
+  rememberTrack({ videoId, ...info });
+  return info;
+}
+
 export const youtube: AudioSource = {
   async findRecordings(query: string): Promise<Track[]> {
     const key = query.toLowerCase();

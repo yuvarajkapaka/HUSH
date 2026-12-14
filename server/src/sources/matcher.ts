@@ -1,4 +1,5 @@
 import type { Track } from '@hush/shared';
+import { rememberTrack } from '../lib/trackInfo.ts';
 import { prisma } from '../db.ts';
 import { youtube } from './youtube.ts';
 
@@ -115,7 +116,12 @@ async function doResolve(sp: Track): Promise<Track | null> {
     const cached = await prisma.trackMatch.findUnique({ where: { spotifyId: sp.spotifyId } });
     // Retry old misses after a day: YouTube Music's catalogue changes.
     const fresh = cached && (cached.videoId || Date.now() - cached.createdAt.getTime() < 86_400_000);
-    if (cached && fresh) return cached.videoId ? { ...sp, videoId: cached.videoId } : null;
+    if (cached && fresh) {
+      if (!cached.videoId) return null;
+      const t = { ...sp, videoId: cached.videoId };
+      rememberTrack(t);
+      return t;
+    }
   }
 
   const primaryArtist = sp.artist.split(',')[0]?.trim() ?? sp.artist;
@@ -132,5 +138,7 @@ async function doResolve(sp: Track): Promise<Track | null> {
   }
   if (!ok) return null;
   // Keep Spotify's cleaner metadata and artwork; take only the audio source from YouTube.
-  return { ...sp, videoId: ok.track.videoId, durationSec: sp.durationSec || ok.track.durationSec };
+  const track = { ...sp, videoId: ok.track.videoId, durationSec: sp.durationSec || ok.track.durationSec };
+  rememberTrack(track); // Spotify's metadata is the cleanest for the JioSaavn lookup.
+  return track;
 }

@@ -1,0 +1,190 @@
+import fs from 'node:fs';
+import type { AudioFormat, Track } from '@hush/shared';
+import type { TrackInfo } from '../lib/trackInfo.ts';
+import { TtlCache } from '../lib/ttlCache.ts';
+import { normalize, scoreCandidate } from './matcher.ts';
+import type { AudioDownload, AudioInfo } from './SourceAdapter.ts';
+
+/**
+ * JioSaavn as the preferred audio source: official releases as 320 kbps AAC, fetched in about a
+ * second. Uses only jiosaavn.com's own web API (the calls its website makes), no third-party mirrors.
+ * A song is used only when it's clearly the same recording (title, artist, length within 4 s, no
+ * remix/live/lofi variants); anything else falls back to YouTube.
+ */
+const API = 'https://www.jiosaavn.com/api.php';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+const HEADERS = {
+  'User-Agent': UA,
+  Accept: 'application/json, text/plain, */*',
+  Referer: 'https://www.jiosaavn.com/',
+  // Which languages search should favour.
+  Cookie: 'L=hindi%2Cenglish%2Ctelugu%2Ctamil%2Cpunjabi%2Cmalayalam%2Ckannada%2Cbengali%2Cmarathi; DL=english',
+};
+const MIN_SCORE = 0.75;
+const MAX_DURATION_DIFF = 4;
+
+interface SaavnSong {
+  id: string;
+  title: string;
+  artist: string;
+  durationSec: number;
+  encryptedUrl: string;
+  has320: boolean;
+}
+
+const unescapeHtml = (s: string): string =>
+  s.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+
+async function call<T>(params: Record<string, string>): Promise<T> {
+  const qs = new URLSearchParams({ _format: 'json', _marker: '0', api_version: '4', ctx: 'web6dot0', ...params });
+  const res = await fetch(`${API}?${qs}`, { headers: HEADERS, signal: AbortSignal.timeout(6_000) });
+  if (!res.ok) throw new Error(`JioSaavn ${params.__call} failed (${res.status})`);
+  return (await res.json()) as T;
+}
+
+type RawSong = {
+  id?: string;
+  title?: string;
+  more_info?: {
+    duration?: string;
+    encrypted_media_url?: string;
+    '320kbps'?: string;
+    artistMap?: { primary_artists?: { name?: string }[] };
+  };
+};
+
+async function search(query: string): Promise<SaavnSong[]> {
+  const data = await call<{ results?: RawSong[] }>({ __call: 'search.getResults', q: query, n: '10', p: '1' });
+  return (data.results ?? []).flatMap((r): SaavnSong[] => {
+    const m = r.more_info ?? {};
+    if (!r.id || !r.title || !m.encrypted_media_url) return [];
+    return [
+      {
+        id: r.id,
+        title: unescapeHtml(r.title),
+        artist: unescapeHtml((m.artistMap?.primary_artists ?? []).map((a) => a.name ?? '').filter(Boolean).join(', ')),
+        durationSec: Number(m.duration ?? 0) || 0,
+        encryptedUrl: m.encrypted_media_url,
+        has320: m['320kbps'] === 'true',
+      },
+    ];
+  });
+}
+
+/** Video-title noise that isn't part of the song's name. */
+const NOISE = /\((?:[^)]*\b(?:official|video|audio|lyrics?|lyrical|visuali[sz]er|remaster(?:ed)?|4k|hd|full song|music video)\b[^)]*)\)|\[[^\]]*\]/gi;
+
+/** The song's own name: no "(feat. …)", "(From …)", "(Official Video)", nor an "Artist - " prefix. */
+export function bareTitle(info: TrackInfo): string {
+  let title = info.title.replace(NOISE, ' ').replace(/\((feat|ft|with|from)\.?[^)]*\)/gi, ' ');
+  const dash = title.split(/\s[-–—|]\s/);
+  if (dash.length > 1) {
+    // "Artist - Song" (typical video title) → "Song"; "Song - Subtitle" → "Song".
+    const first = normalize(dash[0] ?? '');
+    const artistWords = normalize(info.artist);
+    title = first && artistWords && (artistWords.includes(first) || first.includes(artistWords)) ? dash.slice(1).join(' ') : (dash[0] ?? title);
+  }
+  return title.replace(/\s+/g, ' ').trim();
+}
+
+/** The query JioSaavn understands best: the bare title plus the main artist. */
+function queryFor(info: TrackInfo): string {
+  const artist = info.artist.split(/,|&| x | feat\.? /i)[0]?.trim() ?? '';
+  return `${bareTitle(info)} ${artist}`.replace(/\s+/g, ' ').trim();
+}
+
+const matchCache = new TtlCache<string, SaavnSong | null>(20_000, 12 * 3_600_000);
+
+/** The JioSaavn song that is the same recording as `info`, or null. */
+export async function findOnJioSaavn(info: TrackInfo): Promise<SaavnSong | null> {
+  const key = `${normalize(info.title)}|${normalize(info.artist)}|${info.durationSec}`;
+  if (matchCache.get(key) !== undefined) return matchCache.get(key) ?? null;
+  const want: Track = { videoId: 'want', title: bareTitle(info), artist: info.artist, album: null, thumbnailUrl: '', durationSec: info.durationSec };
+  let best: { song: SaavnSong; score: number } | null = null;
+  for (const song of await search(queryFor(info))) {
+    // Length must be known on both sides and nearly identical: that's what makes it the same recording.
+    if (!info.durationSec || !song.durationSec || Math.abs(info.durationSec - song.durationSec) > MAX_DURATION_DIFF) continue;
+    const score = scoreCandidate(want, { ...want, videoId: song.id, title: song.title, artist: song.artist, durationSec: song.durationSec });
+    if (score >= MIN_SCORE && score > (best?.score ?? 0)) best = { song, score };
+  }
+  matchCache.set(key, best?.song ?? null);
+  return best?.song ?? null;
+}
+
+/** A playable 320 kbps (or best available) URL for a song, plus the headers the CDN wants. */
+async function mediaUrl(song: SaavnSong): Promise<string[]> {
+  const urls: string[] = [];
+  const data = await call<{ auth_url?: string }>({
+    __call: 'song.generateAuthToken',
+    url: song.encryptedUrl,
+    bitrate: song.has320 ? '320' : '160',
+  }).catch(() => null);
+  const auth = data?.auth_url;
+  if (auth && /^https:\/\/[a-z0-9.-]+\.saavncdn\.com\//i.test(auth)) {
+    urls.push(auth);
+    // Same file on the unsigned AAC host: a fallback if the signed link is refused.
+    urls.push(auth.replace(/^https:\/\/[^/]+(\/[^?]*).*$/, 'https://aac.saavncdn.com$1'));
+  }
+  return urls;
+}
+
+/**
+ * Downloads a JioSaavn song into `destFile`. Rejects `info` (so the caller can fall back to YouTube)
+ * if nothing playable comes back before the first byte.
+ */
+export function saavnDownload(song: SaavnSong, _format: AudioFormat, destFile: string): AudioDownload {
+  const controller = new AbortController();
+  const listeners: ((n: number) => void)[] = [];
+  let resolveInfo!: (i: AudioInfo) => void;
+  let rejectInfo!: (e: Error) => void;
+  const info = new Promise<AudioInfo>((res, rej) => {
+    resolveInfo = res;
+    rejectInfo = rej;
+  });
+  info.catch(() => {});
+
+  const done = (async () => {
+    let res: Response | null = null;
+    try {
+      for (const url of await mediaUrl(song)) {
+        const r = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://www.jiosaavn.com/' }, signal: controller.signal });
+        const type = r.headers.get('content-type') ?? '';
+        if (r.ok && r.body && /audio|mp4|octet-stream/.test(type)) {
+          res = r;
+          break;
+        }
+        await r.body?.cancel().catch(() => {});
+      }
+      if (!res?.body) throw new Error('no playable JioSaavn link');
+    } catch (e) {
+      const err = e instanceof Error ? e : new Error(String(e));
+      rejectInfo(err);
+      throw err;
+    }
+
+    const size = Number(res.headers.get('content-length')) || null;
+    const out = fs.createWriteStream(destFile);
+    resolveInfo({ formatId: `jiosaavn-${song.has320 ? 320 : 160}`, ext: 'm4a', mimeType: 'audio/mp4', size });
+    let bytes = 0;
+    try {
+      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+        bytes += chunk.length;
+        for (const l of listeners) l(bytes);
+      }
+      await new Promise<void>((r, j) => out.end((e?: Error | null) => (e ? j(e) : r())));
+      if (size && bytes !== size) throw new Error(`JioSaavn download cut short (${bytes}/${size})`);
+    } catch (e) {
+      out.destroy();
+      throw controller.signal.aborted ? new Error('aborted') : e;
+    }
+  })();
+  done.catch(() => {});
+
+  return {
+    info,
+    done,
+    onProgress: (cb) => void listeners.push(cb),
+    abort: () => controller.abort(),
+  };
+}

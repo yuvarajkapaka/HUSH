@@ -4,6 +4,7 @@ Ad-free music for you and your friends, running on your own laptop. Search, play
 
 - **Audio:** Opus ~160 kbps (YouTube format 251), falling back to AAC 128 kbps (140) on browsers without Opus (older iPhones). Never transcoded to MP3.
 - **Catalogue:** Spotify (search, albums, artwork, radio, playlist import). Each Spotify song is matched to its YouTube audio by ISRC, then title, artist and duration (±12 s); covers, live versions and remixes are rejected. While Spotify is unavailable (no keys yet, no Premium, an outage), Hush quietly uses YouTube Music and switches back by itself.
+- **Audio:** JioSaavn first: official releases as **320 kbps AAC**, starting in under a second. A song is used only when title, artist and length (±4 s) match and it isn't a remix, live or lofi variant. Everything else comes from YouTube (Opus/AAC via yt-dlp). Uses jiosaavn.com's own web API, not an official public one, so it may stop working without notice; Hush then just uses YouTube. `JIOSAAVN=off` in `.env` turns it off.
 - **Jam:** a 6-letter room code or QR. The server keeps the clock, and every phone corrects its own drift every 2 seconds, so you all hear the same second of the same song.
 
 ---

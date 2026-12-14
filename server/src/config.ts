@@ -57,6 +57,8 @@ export const config = {
   cacheDir: resolveFromServer(process.env.CACHE_DIR ?? './cache'),
   cacheMaxBytes: Math.round(Number(process.env.CACHE_MAX_GB ?? 5) * 1024 ** 3),
   ytdlpPath: process.env.YTDLP_PATH ?? null,
+  /** JioSaavn first for audio (320 kbps AAC), YouTube as the fallback. JIOSAAVN=off for YouTube only. */
+  jiosaavn: (process.env.JIOSAAVN ?? 'on').trim().toLowerCase() !== 'off',
   spotifyClientId: (process.env.SPOTIFY_CLIENT_ID ?? '').trim(),
   spotifyClientSecret: (process.env.SPOTIFY_CLIENT_SECRET ?? '').trim(),
   clientDist: path.join(REPO_ROOT, 'client', 'dist'),
