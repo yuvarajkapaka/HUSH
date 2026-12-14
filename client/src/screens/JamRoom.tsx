@@ -5,6 +5,7 @@ import { ROOM_CODE_RE } from '@hush/shared';
 import { EmptyState } from '../components/EmptyState.tsx';
 import { ChevronLeftIcon, JamIcon, ShareIcon } from '../components/icons.tsx';
 import { JamChat } from '../components/jam/JamChat.tsx';
+import { JamCode } from '../components/jam/JamCode.tsx';
 import { JamNowPlaying } from '../components/jam/JamNowPlaying.tsx';
 import { JamQueue } from '../components/jam/JamQueue.tsx';
 import { MemberAvatars } from '../components/jam/MemberAvatars.tsx';
@@ -12,6 +13,7 @@ import { ReactionBar } from '../components/jam/ReactionBar.tsx';
 import { ShareSheet } from '../components/jam/ShareSheet.tsx';
 import { Segmented } from '../components/Segmented.tsx';
 import { TrackListSkeleton } from '../components/Skeleton.tsx';
+import { materialize, spring } from '../lib/motion.ts';
 import { useJam } from '../stores/jamStore.ts';
 import { useUser } from '../stores/userStore.ts';
 
@@ -60,9 +62,10 @@ export function JamRoom() {
   }
 
   const isHost = room.hostId === me;
+  const alone = room.members.length <= 1;
 
   return (
-    <div className="pt-[max(env(safe-area-inset-top),12px)]">
+    <div className="relative pt-[max(env(safe-area-inset-top),12px)]">
       <header className="flex items-center justify-between px-3">
         <button type="button" aria-label="Back" onClick={() => navigate('/jam')} className="grid h-11 w-11 place-items-center">
           <ChevronLeftIcon size={26} />
@@ -88,6 +91,42 @@ export function JamRoom() {
         </button>
       </header>
 
+      {/* popLayout: a leaving card steps out of the flow at once, so the room glides up while it fades. */}
+      <AnimatePresence initial={true} mode="popLayout">
+        {alone && (
+          <motion.section
+            key="invite"
+            variants={materialize}
+            initial="hidden"
+            animate="show"
+            exit="exit"
+            aria-label="Invite friends"
+            className="relative mx-5 mt-4 overflow-hidden rounded-[22px] bg-card px-5 pt-6 pb-5 text-center"
+          >
+            <span
+              className="pointer-events-none absolute inset-0"
+              style={{ background: 'radial-gradient(90% 80% at 50% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%)' }}
+            />
+            <div className="relative">
+              <p className="text-[13px] font-medium tracking-wide text-muted uppercase">Your Jam code</p>
+              <div className="mt-4 flex justify-center">
+                <JamCode code={room.code} />
+              </div>
+              <button
+                type="button"
+                onClick={() => setSharing(true)}
+                className="press mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-text px-5 text-[15px] font-semibold text-bg"
+              >
+                <ShareIcon size={17} />
+                Invite friends
+              </button>
+              <p className="mt-3 text-[13px] text-muted">Friends enter this code on their Jam tab, or scan the QR.</p>
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
+
+      <motion.div layout="position" transition={spring}>
       <AnimatePresence>
         {status === 'reconnecting' && (
           <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-2 text-center text-[13px] text-muted">
@@ -150,6 +189,7 @@ export function JamRoom() {
         />
       </div>
       {tab === 'queue' ? <JamQueue room={room} /> : <JamChat />}
+      </motion.div>
 
       <ShareSheet code={room.code} open={sharing} onClose={() => setSharing(false)} />
     </div>

@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { motion, useMotionValue, useTransform, type PanInfo } from 'motion/react';
+import { EASE_OUT } from '../lib/motion.ts';
 import { currentTrack, usePlayer } from '../stores/playerStore.ts';
 import { Artwork } from './Artwork.tsx';
 import { NextIcon } from './icons.tsx';
@@ -58,13 +59,18 @@ export function MiniPlayer() {
       >
         <div className="h-11 w-11 shrink-0">
           {!open && (
-            <motion.div layoutId="np-art" className="h-full w-full" transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}>
+            <motion.div layoutId="np-art" className="h-full w-full" transition={{ duration: 0.32, ease: EASE_OUT }}>
               <Artwork url={track.thumbnailUrl} size={120} className="h-full w-full" rounded="rounded-[10px]" />
             </motion.div>
           )}
         </div>
         <motion.div style={{ opacity: fade }} className="min-w-0 flex-1">
-          <motion.div key={track.videoId} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
+          <motion.div
+            key={track.videoId}
+            initial={{ opacity: 0, x: 6, filter: 'blur(3px)' }}
+            animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+            transition={{ duration: 0.28, ease: EASE_OUT }}
+          >
             <div className="truncate text-[14px] font-medium">{track.title}</div>
             <div className="truncate text-[12px] text-muted">{track.artist}</div>
           </motion.div>

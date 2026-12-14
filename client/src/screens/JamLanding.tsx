@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'motion/react';
+import { motion, type Variants } from 'motion/react';
+import { materialize } from '../lib/motion.ts';
 import { JamIcon } from '../components/icons.tsx';
 import { useJam } from '../stores/jamStore.ts';
 
-const ease = [0.22, 1, 0.36, 1] as const;
+const cards: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.07, delayChildren: 0.04 } } };
 
 export function JamLanding() {
   const navigate = useNavigate();
@@ -37,12 +38,13 @@ export function JamLanding() {
         </button>
       )}
 
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease }} className="mt-8 space-y-4">
-        <button
+      <motion.div variants={cards} initial="hidden" animate="show" className="mt-8 space-y-4">
+        <motion.button
+          variants={materialize}
           type="button"
           onClick={start}
           disabled={status === 'connecting'}
-          className="relative flex w-full items-center gap-4 overflow-hidden rounded-[16px] bg-card p-5 text-left disabled:opacity-60"
+          className="press relative flex w-full items-center gap-4 overflow-hidden rounded-[16px] bg-card p-5 text-left disabled:opacity-60"
         >
           <span className="pointer-events-none absolute inset-0 opacity-60" style={{ background: 'radial-gradient(80% 120% at 0% 0%, color-mix(in srgb, var(--accent) 35%, transparent), transparent 70%)' }} />
           <span className="relative grid h-12 w-12 place-items-center rounded-full bg-text text-bg">
@@ -50,11 +52,12 @@ export function JamLanding() {
           </span>
           <span className="relative">
             <span className="block text-[17px] font-semibold">{status === 'connecting' ? 'Starting…' : 'Start a Jam'}</span>
-            <span className="block text-[13px] text-muted">Get a code and a QR to share</span>
+            <span className="block text-[13px] text-muted">Get a six-letter code and a QR to share</span>
           </span>
-        </button>
+        </motion.button>
 
-        <form
+        <motion.form
+          variants={materialize}
           onSubmit={(e) => {
             e.preventDefault();
             if (code.length === 6) navigate(`/jam/${code}`);
@@ -74,11 +77,11 @@ export function JamLanding() {
               autoComplete="off"
               className="h-12 min-w-0 flex-1 rounded-[12px] bg-card-hi px-4 font-display text-[18px] tracking-[0.3em] outline-none placeholder:tracking-[0.3em] placeholder:text-faint"
             />
-            <button type="submit" disabled={code.length !== 6} className="h-12 rounded-full bg-text px-5 text-[15px] font-semibold text-bg disabled:opacity-40">
+            <button type="submit" disabled={code.length !== 6} className="press h-12 rounded-full bg-text px-5 text-[15px] font-semibold text-bg transition-opacity disabled:opacity-40">
               Join
             </button>
           </div>
-        </form>
+        </motion.form>
         {error && status === 'error' && <p className="text-center text-[14px] text-muted">{error}</p>}
       </motion.div>
     </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion, useDragControls, useReducedMotion, useTransform, type PanInfo } from 'motion/react';
+import { EASE_DRAWER, EASE_IN, materialize, spring } from '../lib/motion.ts';
 import { beat } from '../audio/levels.ts';
 import { currentTrack, usePlayer } from '../stores/playerStore.ts';
 import { AccentGlow } from './AccentGlow.tsx';
@@ -17,7 +18,6 @@ import { QueueList } from './QueueList.tsx';
 import { Scrubber } from './Scrubber.tsx';
 import { Visualizer } from './Visualizer.tsx';
 
-const ease = [0.22, 1, 0.36, 1] as const;
 
 export function NowPlaying() {
   const track = usePlayer(currentTrack);
@@ -50,10 +50,9 @@ export function NowPlaying() {
     <motion.section
       aria-label="Now playing"
       className="fixed inset-0 z-50 mx-auto flex max-w-[560px] flex-col overflow-hidden bg-bg"
-      initial={{ y: '100%', opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      exit={{ y: '100%', opacity: 0 }}
-      transition={{ duration: 0.38, ease }}
+      initial={{ y: '100%' }}
+      animate={{ y: 0, transition: { duration: 0.46, ease: EASE_DRAWER } }}
+      exit={{ y: '100%', transition: { duration: 0.3, ease: EASE_IN } }}
       drag="y"
       dragListener={false}
       dragControls={drag}
@@ -131,7 +130,9 @@ export function NowPlaying() {
       >
         <div className="mx-auto w-full max-w-[min(420px,48vh)]">
         <div className="touch-none" onPointerDown={(e) => drag.start(e)}>
-          <motion.div layoutId="np-art" className="aspect-square w-full" transition={{ duration: 0.38, ease }}>
+          <motion.div layoutId="np-art" className="aspect-square w-full" transition={{ duration: 0.46, ease: EASE_DRAWER }}>
+            {/* Paused, the cover settles back a little; playing, it comes forward. A state you can read at a glance. */}
+            <motion.div animate={{ scale: isPlaying ? 1 : 0.9 }} transition={spring} className="h-full w-full">
             <motion.div style={{ scale: artScale }} className="h-full w-full">
               <Artwork
                 url={track.thumbnailUrl}
@@ -139,6 +140,7 @@ export function NowPlaying() {
                 className="h-full w-full shadow-[0_24px_60px_rgba(0,0,0,0.5)]"
                 rounded="rounded-[20px]"
               />
+            </motion.div>
             </motion.div>
           </motion.div>
         </div>
@@ -150,13 +152,7 @@ export function NowPlaying() {
 
       <div className="relative px-7 pb-[calc(var(--safe-bottom)+28px)]">
         <div className="mb-4 flex items-center gap-3">
-          <motion.div
-            key={track.videoId}
-            className="min-w-0 flex-1"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, ease }}
-          >
+          <motion.div key={track.videoId} className="min-w-0 flex-1" variants={materialize} initial="hidden" animate="show">
             <h2 className="truncate text-[22px] font-semibold">{track.title}</h2>
             <p className="truncate text-[15px] text-muted">{track.artist}</p>
           </motion.div>

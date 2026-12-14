@@ -145,4 +145,10 @@ export const DownloadedIcon = make(
     <path d="M12 7.5v7m-3-3 3 3 3-3" stroke="#0B0B0F" />
   </>,
 );
+export const CopyIcon = make(
+  <>
+    <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" />
+    <path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2" />
+  </>,
+);
 export const MoonIcon = make(<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { motion, type Variants } from 'motion/react';
+import { motion } from 'motion/react';
+import { staggerList } from '../lib/motion.ts';
 import { trackKey, type SearchResponse, type SearchType } from '@hush/shared';
 import { api } from '../api/client.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
@@ -21,10 +22,7 @@ const TYPES: { value: SearchType; label: string }[] = [
   { value: 'albums', label: 'Albums' },
 ];
 
-export const staggerList: Variants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.04 } },
-};
+export { staggerList };
 
 type Status = 'idle' | 'loading' | 'done' | 'error';
 

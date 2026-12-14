@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Route, Routes } from 'react-router-dom';
-import { AnimatePresence } from 'motion/react';
+import { Route, Routes, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
+import { EASE_OUT } from './lib/motion.ts';
 import { api } from './api/client.ts';
 import { installMediaSession } from './audio/mediaSession.ts';
 import { MiniPlayer } from './components/MiniPlayer.tsx';
@@ -54,10 +55,19 @@ export function App() {
 
 function Shell() {
   const nowPlayingOpen = usePlayer((s) => s.nowPlayingOpen);
+  const location = useLocation();
   return (
     <div className="mx-auto flex h-full max-w-[560px] flex-col">
       <main className="no-scrollbar flex-1 overflow-y-auto pb-[calc(var(--mini-h)+var(--tabbar-h)+var(--safe-bottom)+24px)]">
-        <Routes>
+        {/* Screens arrive with a short fade and rise. No exit animation: switching tabs stays instant.
+            Opacity and transform only, and no filter, so fixed-position sheets inside a screen are unaffected once it settles. */}
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: EASE_OUT }}
+        >
+        <Routes location={location}>
           <Route path="/" element={<HomeScreen />} />
           <Route path="/search" element={<SearchScreen />} />
           <Route path="/library" element={<LibraryScreen />} />
@@ -76,6 +86,7 @@ function Shell() {
           />
           <Route path="*" element={<HomeScreen />} />
         </Routes>
+        </motion.div>
       </main>
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[560px]">
         <MiniPlayer />

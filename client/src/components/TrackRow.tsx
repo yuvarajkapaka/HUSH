@@ -1,6 +1,7 @@
 import { useDownloads } from '../stores/downloadStore.ts';
 import { memo } from 'react';
-import { motion, type Variants } from 'motion/react';
+import { motion } from 'motion/react';
+import { listItem } from '../lib/motion.ts';
 import { sameTrack, type Track } from '@hush/shared';
 import { formatTime } from '../lib/format.ts';
 import { currentTrack, usePlayer } from '../stores/playerStore.ts';
@@ -9,10 +10,7 @@ import { Artwork } from './Artwork.tsx';
 import { MoreIcon, DownloadedIcon } from './icons.tsx';
 import { NowPlayingBars } from './NowPlayingBars.tsx';
 
-export const listItem: Variants = {
-  hidden: { opacity: 0, y: 8 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.25, ease: [0.22, 1, 0.36, 1] } },
-};
+export { listItem };
 
 interface Props {
   track: Track;
