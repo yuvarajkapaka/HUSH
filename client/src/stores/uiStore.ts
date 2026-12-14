@@ -9,6 +9,8 @@ interface Toast {
 interface UiState {
   sheetTrack: Track | null;
   toast: Toast | null;
+  accent: string;
+  setAccent(accent: string): void;
   openTrackSheet(track: Track): void;
   closeTrackSheet(): void;
   showToast(text: string): void;
@@ -20,6 +22,8 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export const useUi = create<UiState>()((set) => ({
   sheetTrack: null,
   toast: null,
+  accent: '#9d8cff',
+  setAccent: (accent) => set({ accent }),
   openTrackSheet: (track) => set({ sheetTrack: track }),
   closeTrackSheet: () => set({ sheetTrack: null }),
   showToast: (text) => {

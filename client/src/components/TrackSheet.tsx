@@ -1,0 +1,100 @@
+import { useState } from 'react';
+import { api } from '../api/client.ts';
+import { useLibrary } from '../stores/libraryStore.ts';
+import { usePlayer } from '../stores/playerStore.ts';
+import { useUi } from '../stores/uiStore.ts';
+import { Artwork } from './Artwork.tsx';
+import { BottomSheet } from './BottomSheet.tsx';
+import { HeartFilledIcon, HeartIcon, NextIcon, PlusIcon, QueueIcon } from './icons.tsx';
+
+/** Long-press style options for any song: queue, like, add to playlist. */
+export function TrackSheet() {
+  const track = useUi((s) => s.sheetTrack);
+  const close = useUi((s) => s.closeTrackSheet);
+  const toast = useUi((s) => s.showToast);
+  const liked = useLibrary((s) => (track ? s.likedIds.has(track.videoId) : false));
+  const playlists = useLibrary((s) => s.playlists);
+  const [picking, setPicking] = useState(false);
+
+  const done = (msg: string) => {
+    toast(msg);
+    setPicking(false);
+    close();
+  };
+
+  return (
+    <BottomSheet
+      open={track !== null}
+      onClose={() => {
+        setPicking(false);
+        close();
+      }}
+      label="Song options"
+    >
+      {track && (
+        <div className="no-scrollbar overflow-y-auto px-3 pb-2">
+          <div className="flex items-center gap-3 px-2 pb-3">
+            <Artwork url={track.thumbnailUrl} size={120} className="h-12 w-12 shrink-0" rounded="rounded-[10px]" />
+            <div className="min-w-0">
+              <div className="truncate text-[15px] font-medium">{track.title}</div>
+              <div className="truncate text-[13px] text-muted">{track.artist}</div>
+            </div>
+          </div>
+          {!picking ? (
+            <ul>
+              <SheetAction icon={<NextIcon size={20} />} label="Play next" onClick={() => (usePlayer.getState().playNext(track), done('Playing next'))} />
+              <SheetAction icon={<QueueIcon size={20} />} label="Add to queue" onClick={() => (usePlayer.getState().addToQueue(track), done('Added to queue'))} />
+              <SheetAction
+                icon={liked ? <HeartFilledIcon size={20} /> : <HeartIcon size={20} />}
+                label={liked ? 'Remove from liked songs' : 'Like'}
+                onClick={() => (useLibrary.getState().toggleLike(track), done(liked ? 'Removed from liked songs' : 'Added to liked songs'))}
+              />
+              <SheetAction icon={<PlusIcon size={20} />} label="Add to playlist" onClick={() => setPicking(true)} />
+            </ul>
+          ) : (
+            <ul>
+              <SheetAction
+                icon={<PlusIcon size={20} />}
+                label="New playlist"
+                onClick={async () => {
+                  const name = window.prompt('Playlist name')?.trim();
+                  if (!name) return;
+                  await api.createPlaylist(name, [track]);
+                  await useLibrary.getState().refreshPlaylists();
+                  done(`Added to ${name}`);
+                }}
+              />
+              {playlists.map((pl) => (
+                <SheetAction
+                  key={pl.id}
+                  icon={<Artwork url={pl.coverUrls[0] ?? ''} size={120} className="h-6 w-6" rounded="rounded-[6px]" />}
+                  label={pl.name}
+                  onClick={async () => {
+                    await api.addToPlaylist(pl.id, track);
+                    await useLibrary.getState().refreshPlaylists();
+                    done(`Added to ${pl.name}`);
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </BottomSheet>
+  );
+}
+
+function SheetAction({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex w-full items-center gap-4 rounded-[12px] px-3 py-3 text-left text-[15px] transition-colors active:bg-card-hi"
+      >
+        <span className="grid w-6 place-items-center text-muted">{icon}</span>
+        {label}
+      </button>
+    </li>
+  );
+}

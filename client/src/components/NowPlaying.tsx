@@ -1,0 +1,147 @@
+import { motion, useDragControls, useReducedMotion, useTransform, type PanInfo } from 'motion/react';
+import { beat } from '../audio/levels.ts';
+import { currentTrack, usePlayer } from '../stores/playerStore.ts';
+import { AccentGlow } from './AccentGlow.tsx';
+import { Artwork } from './Artwork.tsx';
+import { BottomSheet } from './BottomSheet.tsx';
+import { ChevronDownIcon, NextIcon, PrevIcon, QueueIcon, RepeatIcon, RepeatOneIcon, ShuffleIcon } from './icons.tsx';
+import { LikeButton } from './LikeButton.tsx';
+import { PlayPauseButton } from './PlayPauseButton.tsx';
+import { QueueList } from './QueueList.tsx';
+import { Scrubber } from './Scrubber.tsx';
+import { Visualizer } from './Visualizer.tsx';
+
+const ease = [0.22, 1, 0.36, 1] as const;
+
+export function NowPlaying() {
+  const track = usePlayer(currentTrack);
+  const isPlaying = usePlayer((s) => s.isPlaying);
+  const isBuffering = usePlayer((s) => s.isBuffering);
+  const shuffle = usePlayer((s) => s.shuffle);
+  const repeat = usePlayer((s) => s.repeat);
+  const queueOpen = usePlayer((s) => s.queueOpen);
+  const error = usePlayer((s) => s.error);
+  const p = usePlayer.getState();
+  const drag = useDragControls();
+  const reduced = useReducedMotion();
+  // A gentle 0–3.5% swell on strong bass hits.
+  const artScale = useTransform(beat, [0, 1], [1, reduced ? 1 : 1.035]);
+
+  if (!track) return null;
+
+  const close = () => p.setNowPlayingOpen(false);
+  const onDragEnd = (_: unknown, info: PanInfo) => {
+    if (info.offset.y > 110 || info.velocity.y > 600) close();
+  };
+
+  return (
+    <motion.section
+      aria-label="Now playing"
+      className="fixed inset-0 z-50 mx-auto flex max-w-[560px] flex-col overflow-hidden bg-bg"
+      initial={{ y: '100%', opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      exit={{ y: '100%', opacity: 0 }}
+      transition={{ duration: 0.38, ease }}
+      drag="y"
+      dragListener={false}
+      dragControls={drag}
+      dragConstraints={{ top: 0, bottom: 0 }}
+      dragElastic={{ top: 0, bottom: 0.6 }}
+      onDragEnd={onDragEnd}
+    >
+      <AccentGlow />
+
+      <div
+        className="relative flex touch-none items-center justify-between px-4 pt-[max(env(safe-area-inset-top),12px)]"
+        onPointerDown={(e) => drag.start(e)}
+      >
+        <button type="button" aria-label="Close now playing" onClick={close} className="grid h-11 w-11 place-items-center text-text">
+          <ChevronDownIcon size={28} />
+        </button>
+        <span className="text-[12px] font-medium tracking-wide text-muted uppercase">Now playing</span>
+        <button type="button" aria-label="Open queue" onClick={() => p.setQueueOpen(true)} className="grid h-11 w-11 place-items-center text-text">
+          <QueueIcon size={24} />
+        </button>
+      </div>
+
+      <div className="relative flex min-h-0 flex-1 flex-col justify-center px-7">
+        <div className="mx-auto w-full max-w-[min(420px,48vh)]">
+        <div className="touch-none" onPointerDown={(e) => drag.start(e)}>
+          <motion.div layoutId="np-art" className="aspect-square w-full" transition={{ duration: 0.38, ease }}>
+            <motion.div style={{ scale: artScale }} className="h-full w-full">
+              <Artwork
+                url={track.thumbnailUrl}
+                alt={`${track.title} artwork`}
+                className="h-full w-full shadow-[0_24px_60px_rgba(0,0,0,0.5)]"
+                rounded="rounded-[20px]"
+              />
+            </motion.div>
+          </motion.div>
+        </div>
+        <Visualizer className="mt-6 h-10 w-full" />
+        </div>
+      </div>
+
+      <div className="relative px-7 pb-[calc(var(--safe-bottom)+28px)]">
+        <div className="mb-4 flex items-center gap-3">
+          <motion.div
+            key={track.videoId}
+            className="min-w-0 flex-1"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, ease }}
+          >
+            <h2 className="truncate text-[22px] font-semibold">{track.title}</h2>
+            <p className="truncate text-[15px] text-muted">{track.artist}</p>
+          </motion.div>
+          <LikeButton track={track} />
+        </div>
+
+        <Scrubber />
+        {error && <p className="mt-1 text-center text-[13px] text-muted">{error}</p>}
+
+        <div className="mt-3 flex items-center justify-between">
+          <ToggleButton label="Shuffle" active={shuffle} onClick={p.toggleShuffle}>
+            <ShuffleIcon size={21} />
+          </ToggleButton>
+          <motion.button whileTap={{ scale: 0.88 }} type="button" aria-label="Previous" onClick={p.previous} className="grid h-14 w-14 place-items-center">
+            <PrevIcon size={30} />
+          </motion.button>
+          <PlayPauseButton
+            playing={isPlaying}
+            busy={isBuffering && isPlaying}
+            onToggle={p.togglePlay}
+            size={72}
+            iconSize={32}
+            className="bg-text text-bg"
+          />
+          <motion.button whileTap={{ scale: 0.88 }} type="button" aria-label="Next" onClick={() => p.next()} className="grid h-14 w-14 place-items-center">
+            <NextIcon size={30} />
+          </motion.button>
+          <ToggleButton label={`Repeat ${repeat}`} active={repeat !== 'off'} onClick={p.cycleRepeat}>
+            {repeat === 'one' ? <RepeatOneIcon size={21} /> : <RepeatIcon size={21} />}
+          </ToggleButton>
+        </div>
+      </div>
+
+      <BottomSheet open={queueOpen} onClose={() => p.setQueueOpen(false)} label="Queue" maxHeight="h-[75vh]">
+        <QueueList />
+      </BottomSheet>
+    </motion.section>
+  );
+}
+
+function ToggleButton({ label, active, onClick, children }: { label: string; active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={active}
+      onClick={onClick}
+      className={`relative grid h-11 w-11 place-items-center transition-colors duration-200 ${active ? 'text-accent' : 'text-muted'}`}
+    >
+      {children}
+      <span className={`absolute bottom-0.5 h-1 w-1 rounded-full bg-accent transition-opacity duration-200 ${active ? 'opacity-100' : 'opacity-0'}`} />
+    </button>
+  );
+}

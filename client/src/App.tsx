@@ -1,9 +1,15 @@
 import { useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
+import { AnimatePresence } from 'motion/react';
 import { installMediaSession } from './audio/mediaSession.ts';
 import { MiniPlayer } from './components/MiniPlayer.tsx';
+import { NowPlaying } from './components/NowPlaying.tsx';
 import { TabBar } from './components/TabBar.tsx';
+import { Toast } from './components/Toast.tsx';
+import { TrackSheet } from './components/TrackSheet.tsx';
+import { useAccentSync } from './hooks/useAccentSync.ts';
 import { SearchScreen } from './screens/SearchScreen.tsx';
+import { usePlayer } from './stores/playerStore.ts';
 
 function Placeholder({ title }: { title: string }) {
   return (
@@ -15,6 +21,9 @@ function Placeholder({ title }: { title: string }) {
 
 export function App() {
   useEffect(() => installMediaSession(), []);
+  useAccentSync();
+  const nowPlayingOpen = usePlayer((s) => s.nowPlayingOpen);
+
   return (
     <div className="mx-auto flex h-full max-w-[560px] flex-col">
       <main className="no-scrollbar flex-1 overflow-y-auto pb-[calc(var(--mini-h)+var(--tabbar-h)+var(--safe-bottom)+24px)]">
@@ -29,6 +38,9 @@ export function App() {
         <MiniPlayer />
         <TabBar />
       </div>
+      <AnimatePresence>{nowPlayingOpen && <NowPlaying key="np" />}</AnimatePresence>
+      <TrackSheet />
+      <Toast />
     </div>
   );
 }
