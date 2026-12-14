@@ -66,6 +66,22 @@ It prints a link like `https://random-words.trycloudflare.com`. Send it, plus th
 
 **On phones:** open the link → Share → **Add to Home Screen**. Hush then opens full-screen like an app.
 
+### Fixed link and the Android app (Tailscale Funnel)
+
+Tailscale Funnel gives this laptop a link that never changes: **https://yuvaraj.tail149544.ts.net**. The Android app opens exactly that link, so set it up before you share the APK.
+
+```bash
+# once: Tailscale is installed and signed in; also turn Funnel on for your account (link printed by the next command)
+tailscale funnel --bg 3001      # keeps running in the background, survives restarts
+npm run serve                   # Hush itself; the APK needs this running
+```
+
+**Hush.apk** (in this folder) is a ~500 KB Android app that opens the link above full screen. It runs on Chrome's engine, so background play, lock-screen controls and downloads work like the web app. Send the file to friends; they allow "install unknown apps" once, then enter the invite code on first launch. Jam links (`…/jam/CODE`) open straight in the app.
+
+- Rebuild: `powershell -File android\build.ps1` (bump `versionCode` in `android/app/build.gradle` first when sharing an update).
+- **Back up `android/hush-release.jks` and `android/keystore.properties`.** They sign the app; without them, phones won't accept updates and friends would have to uninstall first. They're gitignored, so they exist only on this laptop.
+- The server publishes `/.well-known/assetlinks.json` (from `android/assetlinks.json`); that's what lets Android drop the browser bar.
+
 ## 4. Spotify catalogue
 
 1. Go to https://developer.spotify.com/dashboard → **Create app** (any name; redirect URI `http://127.0.0.1:3001` and "Web API").
@@ -109,6 +125,7 @@ npm run update:ytdlp
 | `npm run serve` | Build and run production on 3001 |
 | `npm run build` / `npm start` | The two halves of `serve` |
 | `npm run typecheck` | Strict TypeScript check of server and client |
+| `powershell -File android\build.ps1` | Rebuild the Android app (`Hush.apk`) |
 | `npm test` | Unit tests (song matching, byte ranges, lyrics, invite redirects) |
 | `npm run update:ytdlp` | Update yt-dlp |
 | `npm run db:migrate` | Apply database migrations |

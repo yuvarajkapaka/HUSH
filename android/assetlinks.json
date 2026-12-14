@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.hush.player",
+      "sha256_cert_fingerprints": [
+        "E3:FB:0C:9B:A9:F7:27:20:A8:82:C6:88:3F:2B:A7:35:E4:DE:3B:B1:F0:C6:DA:6B:DF:EA:A5:48:C3:5F:6A:CC"
+      ]
+    }
+  }
+]

@@ -8,3 +8,11 @@ server/*.db
 server/*.db-journal
 server/src/generated/
 .DS_Store
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+android/*.jks
+android/*.apk
+/Hush.apk

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
-import { config } from './config.ts';
+import { config, REPO_ROOT } from './config.ts';
 import { errorHandler } from './lib/http.ts';
 import { getHealth } from './lib/health.ts';
 import { hasInvite, inviteEnabled, inviteGate, inviteRouter } from './lib/invite.ts';
@@ -37,6 +37,13 @@ app.use((_req, res, next) => {
     ...(config.isProd ? { 'X-Frame-Options': 'SAMEORIGIN' } : {}),
   });
   next();
+});
+// Digital Asset Links: proves the Hush Android app (android/) belongs to this site, so it opens full screen
+// with no browser bar. Public by design (Android fetches it without an invite), so it sits before the gate.
+const assetLinks = path.join(REPO_ROOT, 'android', 'assetlinks.json');
+app.get('/.well-known/assetlinks.json', (_req, res) => {
+  if (!fs.existsSync(assetLinks)) return void res.status(404).end();
+  res.type('application/json').sendFile(assetLinks);
 });
 app.use(inviteRouter);
 app.use(inviteGate);
