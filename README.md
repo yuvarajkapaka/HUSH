@@ -96,6 +96,8 @@ npm run update:ytdlp
 | Offline | Download any playlist, album or Liked songs to the phone (the ⬇ button). Downloads include lyrics and play with no connection. |
 | Sound | Now Playing → sliders icon: 5-band EQ, presets, and "Even out volume" (compressor). iPhones skip EQ so lock-screen playback keeps working. |
 | Lyrics | Synced lyrics from [LRCLIB](https://lrclib.net). Tap a line to jump to it. |
+| Sleep timer | Now Playing → moon icon: 15–90 minutes or "end of this song". The music fades out, on your device only. |
+| Keyboard | <kbd>Space</kbd>/<kbd>K</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> 5 seconds · <kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> previous/next · <kbd>/</kbd> search · <kbd>Esc</kbd> close Now Playing |
 | Limits | Per visitor: 60 searches/min, 300 audio requests/min, 40 new extractions/min, 10 wrong invite codes per 15 min. |
 | Data | `server/hush.db` (SQLite). Accounts are just a name and colour; there are no passwords. Your identity is a random id kept in the browser. |
 
@@ -107,6 +109,7 @@ npm run update:ytdlp
 | `npm run serve` | Build and run production on 3001 |
 | `npm run build` / `npm start` | The two halves of `serve` |
 | `npm run typecheck` | Strict TypeScript check of server and client |
+| `npm test` | Unit tests (song matching, byte ranges, lyrics, invite redirects) |
 | `npm run update:ytdlp` | Update yt-dlp |
 | `npm run db:migrate` | Apply database migrations |
 
