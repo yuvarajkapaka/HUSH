@@ -29,6 +29,8 @@ export function Visualizer({ className = '' }: { className?: string }) {
       ctx.fillStyle = color;
       const gap = 3;
       const bw = (w - gap * (BAND_COUNT - 1)) / BAND_COUNT;
+      // Not laid out yet (or mid-transition): nothing sensible to draw.
+      if (bw <= 0 || h <= 0) return;
       for (let i = 0; i < BAND_COUNT; i++) {
         const v = Math.min(1, (bands[i] ?? 0) * 1.25);
         const bh = Math.max(bw, v * h);
