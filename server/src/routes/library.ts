@@ -4,7 +4,7 @@ import { prisma } from '../db.ts';
 import { assertVideoId, HttpError } from '../lib/http.ts';
 import { TtlCache } from '../lib/ttlCache.ts';
 import { requireUser, toTrack, upsertTrack, userIdOf } from '../lib/users.ts';
-import { parseName, parseTrack, parseUser } from '../lib/validate.ts';
+import { parseName, parseTrack } from '../lib/validate.ts';
 import { catalogue } from '../sources/catalogue.ts';
 
 export const libraryRouter = Router();
@@ -13,15 +13,7 @@ export const libraryRouter = Router();
 /* Users                                                               */
 /* ------------------------------------------------------------------ */
 
-libraryRouter.post('/users', async (req, res) => {
-  const u = parseUser(req.body);
-  const user = await prisma.user.upsert({
-    where: { id: u.id },
-    create: u,
-    update: { name: u.name, avatarColor: u.avatarColor },
-  });
-  res.json({ id: user.id, name: user.name, avatarColor: user.avatarColor });
-});
+// POST /users (create/refresh an account) lives in routes/account.ts with the PIN login.
 
 /* Everything below belongs to a user. Scoped by path so other /api routes stay public. */
 const mine = Router();

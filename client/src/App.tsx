@@ -37,17 +37,22 @@ export function App() {
   useAccentSync();
   useKeyboardShortcuts();
 
+  const userId = user?.id;
   useEffect(() => {
-    if (!user) return;
+    const me = useUser.getState().user;
+    if (!me) return;
     // Re-register on every launch so a reset database heals itself, then load the library.
     void api
-      .register(user)
-      .then(() => useLibrary.getState().load())
+      .register({ id: me.id, name: me.name, avatarColor: me.avatarColor })
+      .then((fresh) => {
+        if (fresh.hasPin !== me.hasPin) useUser.getState().setUser({ ...me, hasPin: fresh.hasPin });
+        return useLibrary.getState().load();
+      })
       .catch(() => {});
     // Refreshed mid-Jam? Rejoin quietly.
     const code = rememberedRoom();
     if (code) void useJam.getState().join(code);
-  }, [user]);
+  }, [userId]);
 
   if (!user) return <Onboarding />;
   return <Shell />;

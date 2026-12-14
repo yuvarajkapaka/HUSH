@@ -60,7 +60,9 @@ export const api = {
     request<{ status: string }>(`/prefetch/${enc(id)}?format=${format}`, { method: 'POST' }),
 
   // Library (phase 4)
-  register: (user: User) => request<User>('/users', { method: 'POST', ...json(user) }),
+  register: (user: User & { pin?: string }) => request<User>('/users', { method: 'POST', ...json(user) }),
+  login: (name: string, pin: string) => request<User>('/account/login', { method: 'POST', ...json({ name, pin }) }),
+  setPin: (pin: string) => request<User>('/account/pin', { method: 'POST', ...json({ pin }) }),
   home: () => request<HomeFeed>('/home'),
   recordPlay: (track: Track) => request<void>('/history', { method: 'POST', ...json({ track }) }),
   likes: () => request<Track[]>('/likes'),

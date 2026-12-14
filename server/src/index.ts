@@ -6,6 +6,7 @@ import { config, REPO_ROOT, SERVER_ROOT } from './config.ts';
 import { errorHandler } from './lib/http.ts';
 import { getHealth } from './lib/health.ts';
 import { hasInvite, inviteCode, inviteEnabled, inviteGate, inviteRotates, inviteRouter, normalizeCode } from './lib/invite.ts';
+import { accountRouter } from './routes/account.ts';
 import { healthRouter } from './routes/health.ts';
 import { importsRouter } from './routes/imports.ts';
 import { libraryRouter } from './routes/library.ts';
@@ -47,6 +48,7 @@ app.use(express.json({ limit: '100kb' }));
 
 const api = express.Router();
 api.use(healthRouter);
+api.use(accountRouter);
 api.use(musicRouter);
 api.use(lyricsRouter);
 api.use(importsRouter);

@@ -70,6 +70,8 @@ export interface User {
   id: string;
   name: string;
   avatarColor: string;
+  /** Has a PIN, so this account can be logged into from another device. */
+  hasPin?: boolean;
 }
 
 export interface PlaylistSummary {

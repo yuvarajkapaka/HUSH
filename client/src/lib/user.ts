@@ -10,7 +10,7 @@ export function loadUser(): User | null {
     if (!raw) return null;
     const u = JSON.parse(raw) as Partial<User>;
     return typeof u.id === 'string' && typeof u.name === 'string' && typeof u.avatarColor === 'string'
-      ? { id: u.id, name: u.name, avatarColor: u.avatarColor }
+      ? { id: u.id, name: u.name, avatarColor: u.avatarColor, hasPin: u.hasPin === true }
       : null;
   } catch {
     return null;
@@ -19,6 +19,11 @@ export function loadUser(): User | null {
 
 export function saveUser(user: User): void {
   localStorage.setItem(KEY, JSON.stringify(user));
+}
+
+/** Forget the account on this device (the library stays on the server, reachable with name + PIN). */
+export function forgetUser(): void {
+  localStorage.removeItem(KEY);
 }
 
 export function newUserId(): string {

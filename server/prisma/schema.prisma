@@ -12,6 +12,12 @@ model User {
   name        String
   avatarColor String
   createdAt   DateTime   @default(now())
+  /// Lower-cased name, unique among accounts that have a PIN, so "name + PIN" finds exactly one account.
+  nameKey     String?    @unique
+  /// scrypt$<salt>$<hash>; null = no PIN yet (this device only).
+  pinHash     String?
+  pinFails    Int        @default(0)
+  lockedUntil DateTime?
   playlists   Playlist[]
   likes       Like[]
   history     History[]

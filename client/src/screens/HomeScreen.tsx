@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { trackKey } from '@hush/shared';
 import { api } from '../api/client.ts';
+import { AccountSheet } from '../components/AccountSheet.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { EmptyState } from '../components/EmptyState.tsx';
 import { MusicIcon } from '../components/icons.tsx';
@@ -29,12 +31,19 @@ export function HomeScreen() {
   const recent = feed.data?.recentlyPlayed ?? [];
   const picks = feed.data?.quickPicks ?? [];
   const loading = feed.status === 'loading' && !feed.data;
+  const [accountOpen, setAccountOpen] = useState(false);
 
   return (
     <div className="pt-[max(env(safe-area-inset-top),20px)]">
       <header className="flex items-center justify-between px-5">
         <h1 className="text-[28px] font-semibold">{greeting()}</h1>
-        {user && <Avatar name={user.name} color={user.avatarColor} size={34} />}
+        {user && (
+          <button type="button" onClick={() => setAccountOpen(true)} aria-label="Your account" className="press relative rounded-full">
+            <Avatar name={user.name} color={user.avatarColor} size={34} />
+            {/* A quiet nudge until the account has a PIN (otherwise it only lives on this phone). */}
+            {!user.hasPin && <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-bg bg-accent" />}
+          </button>
+        )}
       </header>
 
       <section className="mt-7">
@@ -85,6 +94,7 @@ export function HomeScreen() {
           <EmptyState title="No picks right now" body="The music source is quiet. Pull up search instead." />
         )}
       </section>
+      <AccountSheet open={accountOpen} onClose={() => setAccountOpen(false)} />
     </div>
   );
 }
