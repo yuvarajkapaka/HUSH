@@ -29,7 +29,7 @@ cp .env.example .env      # Windows PowerShell: copy .env.example .env
 npm run setup             # installs packages and creates the database
 ```
 
-Open `.env` and set **`INVITE_CODE`** to something only your friends will know, like `velvet-otter-42`.
+**Invite code:** leave `INVITE_CODE` in `.env` empty. Hush makes a fresh random code, like `K7QM-X2PD-R9TW`, every time it starts. (Set your own text there if you'd rather have a fixed code.)
 
 ## 2. Run it
 
@@ -47,7 +47,7 @@ Open http://localhost:5190. Phones on the same Wi-Fi can use `http://<your-lapto
 npm run serve             # builds the app, then serves everything on http://localhost:3001
 ```
 
-Production refuses to start until `INVITE_CODE` is set. Everyone enters the code once per browser, and changing it signs everyone out.
+The terminal shows this run's **invite code** (it's also saved in `server/invite-code.txt`). Each device enters it once. A restart makes a new code for new people, but anyone already in stays in. To sign everyone out, delete `server/.session-secret` and restart. Friends can also get a link that fills the code in for them: `https://<your-link>/invite?code=K7QM-X2PD-R9TW`.
 
 ## 3. Share it over the internet (free, no router setup)
 
@@ -126,7 +126,7 @@ npm run update:ytdlp
 | `npm run build` / `npm start` | The two halves of `serve` |
 | `npm run typecheck` | Strict TypeScript check of server and client |
 | `powershell -File android\build.ps1` | Rebuild the Android app (`Hush.apk`) |
-| `npm test` | Unit tests (song matching, byte ranges, lyrics, invite redirects) |
+| `npm test` | Unit tests (song matching, byte ranges, lyrics, invite codes and redirects) |
 | `npm run update:ytdlp` | Update yt-dlp |
 | `npm run db:migrate` | Apply database migrations |
 

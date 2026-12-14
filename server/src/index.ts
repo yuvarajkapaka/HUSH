@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
-import { config, REPO_ROOT } from './config.ts';
+import { config, REPO_ROOT, SERVER_ROOT } from './config.ts';
 import { errorHandler } from './lib/http.ts';
 import { getHealth } from './lib/health.ts';
-import { hasInvite, inviteEnabled, inviteGate, inviteRouter } from './lib/invite.ts';
+import { hasInvite, inviteCode, inviteEnabled, inviteGate, inviteRotates, inviteRouter, normalizeCode } from './lib/invite.ts';
 import { healthRouter } from './routes/health.ts';
 import { importsRouter } from './routes/imports.ts';
 import { libraryRouter } from './routes/library.ts';
@@ -15,12 +15,8 @@ import { cache } from './services.ts';
 import { stopExtractor } from './lib/warmExtractor.ts';
 import { attachJam } from './jam/socket.ts';
 
-if (config.isProd && (!inviteEnabled() || config.inviteCode === 'change-me')) {
-  console.error('[hush] Set INVITE_CODE in .env to something only your friends know before sharing Hush — anyone with the link could use it.');
-  process.exit(1);
-}
-if (config.isProd && config.inviteCode.length < 8) {
-  console.warn('[hush] INVITE_CODE is short. Something like "velvet-otter-42" is much harder to guess.');
+if (inviteEnabled() && !inviteRotates && normalizeCode(inviteCode).length < 8) {
+  console.warn('[hush] INVITE_CODE is short and easy to guess. Leave it empty to get a fresh random code on every start.');
 }
 const indexHtml = path.join(config.clientDist, 'index.html');
 if (config.isProd && !fs.existsSync(indexHtml)) {
@@ -83,6 +79,11 @@ const server = http.createServer(app);
 const io = attachJam(server, inviteEnabled() ? { authorize: hasInvite } : {});
 server.listen(config.port, () => {
   console.log(`[hush] server listening on http://localhost:${config.port}`);
+  if (inviteEnabled()) {
+    console.log(`\n  Invite code: ${inviteCode}${inviteRotates ? '   (new every start; people already in stay in)' : ''}\n`);
+    // Also in a gitignored file, for when the server runs in the background.
+    fs.writeFileSync(path.join(SERVER_ROOT, 'invite-code.txt'), `${inviteCode}\n`);
+  }
   void getHealth().then((h) =>
     console.log(
       `[hush] yt-dlp ${h.ytdlp.version ?? 'MISSING'} · deno ${h.deno.version ?? 'MISSING'} · invite ${inviteEnabled() ? 'on' : 'OFF'}${config.isProd ? ' · serving client/dist' : ''}`,

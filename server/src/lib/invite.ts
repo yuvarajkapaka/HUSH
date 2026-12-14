@@ -1,18 +1,71 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { config } from '../config.ts';
+import { config, SERVER_ROOT } from '../config.ts';
 import { limitBase } from './limits.ts';
 
 /**
- * Invite gate. With INVITE_CODE set, nothing but this page works until the visitor enters the
- * code; they then get an HttpOnly cookie holding an HMAC of it (never the code itself).
- * Changing INVITE_CODE signs everyone out.
+ * Invite gate. Nothing but the invite page works until the visitor enters the current code.
+ *
+ * The code is new every time the server starts (INVITE_CODE empty or "auto"), or fixed if INVITE_CODE
+ * is set to something else. In development an empty INVITE_CODE turns the gate off.
+ *
+ * Once in, a device gets an HttpOnly cookie signed with a secret kept in server/.session-secret, so
+ * people already in stay in when the code changes. The new code only matters for new people.
+ * Deleting that file signs everyone out.
  */
 const COOKIE = 'hush_invite';
 const YEAR_S = 365 * 24 * 3600;
 
-const token = (): string => createHmac('sha256', config.inviteCode).update('hush-invite-v1').digest('hex');
+/** No 0/O, 1/I/L: easy to read out loud and type on a phone. */
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+/** e.g. "K7QM-X2PD-R9TW": 12 symbols, about 59 bits, behind a 10-tries-per-15-minutes limit. */
+export function generateCode(): string {
+  const groups = Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => ALPHABET[randomInt(ALPHABET.length)]).join(''));
+  return groups.join('-');
+}
+
+/** Case, spaces and dashes don't matter when typing a code. */
+export const normalizeCode = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+const raw = config.inviteCode;
+const auto = raw === '' || /^(auto|change-me)$/i.test(raw);
+const enabled = config.isProd || raw !== '';
+/** The code for this run of the server. */
+export const inviteCode: string = !enabled ? '' : auto ? generateCode() : raw;
+export const inviteRotates = enabled && auto;
+
+function loadSecret(): Buffer {
+  const file = path.join(SERVER_ROOT, '.session-secret');
+  try {
+    const hex = fs.readFileSync(file, 'utf8').trim();
+    if (/^[0-9a-f]{64}$/.test(hex)) return Buffer.from(hex, 'hex');
+  } catch {
+    /* first run */
+  }
+  const secret = randomBytes(32);
+  fs.writeFileSync(file, secret.toString('hex'), { mode: 0o600 });
+  return secret;
+}
+const secret = enabled ? loadSecret() : Buffer.alloc(0);
+
+const sign = (id: string): string => createHmac('sha256', secret).update(`hush-member-v2:${id}`).digest('base64url');
+
+/** A fresh membership cookie value: a random id and its signature. */
+export const memberToken = (): string => {
+  const id = randomBytes(12).toString('base64url');
+  return `${id}.${sign(id)}`;
+};
+
+export function validMemberToken(v: string | null): boolean {
+  if (!v) return false;
+  const dot = v.indexOf('.');
+  if (dot <= 0) return false;
+  return safeEqual(v.slice(dot + 1), sign(v.slice(0, dot)));
+}
 
 function safeEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a);
@@ -29,12 +82,11 @@ function readCookie(header: string | undefined, name: string): string | null {
   return null;
 }
 
-export const inviteEnabled = (): boolean => config.inviteCode.length > 0;
+export const inviteEnabled = (): boolean => enabled;
 
 export function hasInvite(cookieHeader: string | undefined): boolean {
-  if (!inviteEnabled()) return true;
-  const v = readCookie(cookieHeader, COOKIE);
-  return !!v && safeEqual(v, token());
+  if (!enabled) return true;
+  return validMemberToken(readCookie(cookieHeader, COOKIE));
 }
 
 /** Only same-site paths, so the form can't be used as an open redirect. */
@@ -45,7 +97,7 @@ export function safeNext(v: unknown): string {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export function invitePage({ error, next }: { error?: string; next: string }): string {
+export function invitePage({ error, next, code = '' }: { error?: string; next: string; code?: string }): string {
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -70,7 +122,7 @@ button{margin-top:12px;width:100%;height:52px;border:0;border-radius:999px;backg
 <p>Ask the person who sent you the link for the invite code.</p>
 <form method="post" action="/invite">
 <input type="hidden" name="next" value="${esc(next)}">
-<input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Invite code" placeholder="Invite code" autofocus required maxlength="200">
+<input name="code" value="${esc(code)}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Invite code" placeholder="Invite code" autofocus required maxlength="200">
 <button type="submit">Come in</button>
 <p class="err" role="alert">${error ? esc(error) : ''}</p>
 </form>
@@ -93,7 +145,9 @@ export const inviteRouter = express.Router();
 inviteRouter.get('/invite', (req, res) => {
   const next = safeNext(req.query.next);
   if (hasInvite(req.headers.cookie)) return res.redirect(next);
-  res.set('Cache-Control', 'no-store').type('html').send(invitePage({ next }));
+  // /invite?code=… pre-fills the box (handy in a shared link); entering still goes through the rate-limited POST.
+  const code = typeof req.query.code === 'string' ? req.query.code.slice(0, 40) : '';
+  res.set('Cache-Control', 'no-store').type('html').send(invitePage({ next, code }));
 });
 
 inviteRouter.post('/invite', inviteLimit, express.urlencoded({ extended: false, limit: '4kb' }), (req, res) => {
@@ -101,11 +155,11 @@ inviteRouter.post('/invite', inviteLimit, express.urlencoded({ extended: false, 
   const next = safeNext(body.next);
   const code = typeof body.code === 'string' ? body.code.trim() : '';
   if (!inviteEnabled()) return res.redirect(next);
-  if (!safeEqual(code, config.inviteCode)) {
+  if (!code || !safeEqual(normalizeCode(code), normalizeCode(inviteCode))) {
     return res.status(401).set('Cache-Control', 'no-store').type('html').send(invitePage({ error: "That code doesn't match.", next }));
   }
   const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  res.cookie(COOKIE, token(), { httpOnly: true, sameSite: 'lax', secure, maxAge: YEAR_S * 1000, path: '/' });
+  res.cookie(COOKIE, memberToken(), { httpOnly: true, sameSite: 'lax', secure, maxAge: YEAR_S * 1000, path: '/' });
   res.redirect(303, next);
 });
 

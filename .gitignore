@@ -16,3 +16,5 @@ android/keystore.properties
 android/*.jks
 android/*.apk
 /Hush.apk
+server/.session-secret
+server/invite-code.txt
