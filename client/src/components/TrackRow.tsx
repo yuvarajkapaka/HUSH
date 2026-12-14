@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { motion, type Variants } from 'motion/react';
-import type { Track } from '@hush/shared';
+import { sameTrack, type Track } from '@hush/shared';
 import { formatTime } from '../lib/format.ts';
 import { currentTrack, usePlayer } from '../stores/playerStore.ts';
 import { useUi } from '../stores/uiStore.ts';
@@ -20,7 +20,10 @@ interface Props {
 }
 
 export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle }: Props) {
-  const isCurrent = usePlayer((s) => currentTrack(s)?.videoId === track.videoId);
+  const isCurrent = usePlayer((s) => {
+    const cur = currentTrack(s);
+    return cur !== null && sameTrack(cur, track);
+  });
   const isPlaying = usePlayer((s) => s.isPlaying);
   const openSheet = useUi((s) => s.openTrackSheet);
 

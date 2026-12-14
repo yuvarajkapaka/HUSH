@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { Track } from '@hush/shared';
-import { useLibrary } from '../stores/libraryStore.ts';
+import { isLikedIn, useLibrary } from '../stores/libraryStore.ts';
 import { HeartFilledIcon, HeartIcon } from './icons.tsx';
 
 const PARTICLES = 8;
 
 /** Heart that pops and throws a small ring of particles when you like a song. */
 export function LikeButton({ track, size = 26 }: { track: Track; size?: number }) {
-  const liked = useLibrary((s) => s.likedIds.has(track.videoId));
+  const liked = useLibrary((s) => isLikedIn(s.likedIds, track));
   const toggleLike = useLibrary((s) => s.toggleLike);
   const reduced = useReducedMotion();
   const [burst, setBurst] = useState(0);

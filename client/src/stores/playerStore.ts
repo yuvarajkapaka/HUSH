@@ -1,7 +1,9 @@
 import { create } from 'zustand';
-import type { Track } from '@hush/shared';
+import { isResolved, type Track } from '@hush/shared';
 import { api } from '../api/client.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
+import { ensureResolved } from '../lib/resolve.ts';
+import { useUi } from './uiStore.ts';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
@@ -76,15 +78,39 @@ function shuffled<T>(items: T[]): T[] {
 export const currentTrack = (s: Pick<PlayerState, 'queue' | 'index'>): Track | null => s.queue[s.index]?.track ?? null;
 
 export const usePlayer = create<PlayerState>()((set, get) => {
-  /** Loads queue[index] into the engine and starts it. */
+  /** Swaps in the resolved (playable) version of a queue entry everywhere it appears. */
+  const replaceEntryTrack = (uid: string, track: Track) =>
+    set((s) => ({
+      queue: s.queue.map((e) => (e.uid === uid ? { ...e, track } : e)),
+      original: s.original.map((e) => (e.uid === uid ? { ...e, track } : e)),
+    }));
+
+  let startToken = 0;
+  /** Loads queue[index] into the engine and starts it, matching it to YouTube first if needed. */
   const start = (index: number, autoplay = true) => {
-    const track = get().queue[index]?.track;
-    if (!track) return;
+    const e = get().queue[index];
+    if (!e) return;
+    const token = ++startToken;
     prefetchedFor = null;
-    set({ index, position: 0, duration: track.durationSec, isBuffering: true, error: null, isPlaying: autoplay });
-    audioEngine.load(track.videoId);
-    if (autoplay) void audioEngine.play().catch(() => set({ isPlaying: false, isBuffering: false }));
-    void api.recordPlay(track).catch(() => {});
+    set({ index, position: 0, duration: e.track.durationSec, isBuffering: true, error: null, isPlaying: autoplay });
+    if (!isResolved(e.track)) audioEngine.pause();
+    void ensureResolved(e.track).then(
+      (track) => {
+        if (token !== startToken) return; // the user moved on meanwhile
+        if (track !== e.track) replaceEntryTrack(e.uid, track);
+        audioEngine.load(track.videoId);
+        if (autoplay) void audioEngine.play().catch(() => set({ isPlaying: false, isBuffering: false }));
+        void api.recordPlay(track).catch(() => {});
+      },
+      () => {
+        if (token !== startToken) return;
+        useUi.getState().showToast(`Couldn't find “${e.track.title}” — skipping`);
+        set({ isBuffering: false });
+        // Skip ahead unless this was the last song.
+        if (index < get().queue.length - 1) start(index + 1, autoplay);
+        else set({ isPlaying: false });
+      },
+    );
   };
 
   /** Appends "radio" songs from YouTube Music's up-next when the queue runs dry. */
@@ -141,7 +167,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         return;
       }
       get().playTracks([track]);
-      void extendWithRadio(track);
+      // Radio needs a YouTube id to seed "up next".
+      void ensureResolved(track).then(extendWithRadio, () => {});
     },
 
     togglePlay() {
@@ -172,7 +199,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       if (s.index < s.queue.length - 1) return start(s.index + 1);
       if (s.repeat === 'all' && s.queue.length) return start(0);
       const seed = currentTrack(s);
-      if (!seed) return;
+      if (!seed || !isResolved(seed)) return set({ isPlaying: false });
       void extendWithRadio(seed).then((added) => {
         if (added) start(get().index + 1);
         else set({ isPlaying: false });
@@ -275,7 +302,18 @@ function maybePrefetch(): void {
   const nextEntry = s.queue[s.index + 1] ?? (s.repeat === 'all' ? s.queue[0] : undefined);
   if (!cur || !nextEntry || prefetchedFor === cur.videoId) return;
   prefetchedFor = cur.videoId;
-  void api.prefetch(nextEntry.track.videoId, audioEngine.format).catch(() => {});
+  // Match the next song (if it's from Spotify) and start caching its audio.
+  void ensureResolved(nextEntry.track)
+    .then((t) => {
+      if (t !== nextEntry.track) {
+        usePlayer.setState((st) => ({
+          queue: st.queue.map((e) => (e.uid === nextEntry.uid ? { ...e, track: t } : e)),
+          original: st.original.map((e) => (e.uid === nextEntry.uid ? { ...e, track: t } : e)),
+        }));
+      }
+      return api.prefetch(t.videoId, audioEngine.format);
+    })
+    .catch(() => {});
 }
 
 audioEngine.on('timeupdate', () => {

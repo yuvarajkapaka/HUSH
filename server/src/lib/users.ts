@@ -26,11 +26,22 @@ export async function upsertTrack(t: Track): Promise<void> {
     album: t.album,
     thumbnailUrl: t.thumbnailUrl,
     durationSec: t.durationSec,
+    spotifyId: t.spotifyId ?? null,
+    isrc: t.isrc ?? null,
   };
   await prisma.track.upsert({ where: { videoId: t.videoId }, create: { videoId: t.videoId, ...data }, update: data });
 }
 
-type TrackRow = { videoId: string; title: string; artist: string; album: string | null; thumbnailUrl: string; durationSec: number };
+type TrackRow = {
+  videoId: string;
+  title: string;
+  artist: string;
+  album: string | null;
+  thumbnailUrl: string;
+  durationSec: number;
+  spotifyId?: string | null;
+  isrc?: string | null;
+};
 
 export function toTrack(r: TrackRow): Track {
   return {
@@ -40,5 +51,7 @@ export function toTrack(r: TrackRow): Track {
     album: r.album,
     thumbnailUrl: r.thumbnailUrl,
     durationSec: r.durationSec,
+    spotifyId: r.spotifyId ?? null,
+    isrc: r.isrc ?? null,
   };
 }

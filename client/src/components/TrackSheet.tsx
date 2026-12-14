@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api/client.ts';
-import { useLibrary } from '../stores/libraryStore.ts';
+import { isLikedIn, useLibrary } from '../stores/libraryStore.ts';
+import { ensureResolved } from '../lib/resolve.ts';
 import { usePlayer } from '../stores/playerStore.ts';
 import { useUi } from '../stores/uiStore.ts';
 import { Artwork } from './Artwork.tsx';
@@ -13,7 +14,7 @@ export function TrackSheet() {
   const track = useUi((s) => s.sheetTrack);
   const close = useUi((s) => s.closeTrackSheet);
   const toast = useUi((s) => s.showToast);
-  const liked = useLibrary((s) => (track ? s.likedIds.has(track.videoId) : false));
+  const liked = useLibrary((s) => (track ? isLikedIn(s.likedIds, track) : false));
   const playlists = useLibrary((s) => s.playlists);
   const [picking, setPicking] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -60,7 +61,7 @@ export function TrackSheet() {
                   <NewPlaylistForm
                     onCancel={() => setCreating(false)}
                     onCreate={async (name) => {
-                      await api.createPlaylist(name, [track]);
+                      await api.createPlaylist(name, [await ensureResolved(track)]);
                       await useLibrary.getState().refreshPlaylists();
                       setCreating(false);
                       done(`Added to ${name}`);
@@ -76,8 +77,8 @@ export function TrackSheet() {
                   icon={<Artwork url={pl.coverUrls[0] ?? ''} size={120} className="h-6 w-6" rounded="rounded-[6px]" />}
                   label={pl.name}
                   onClick={() => {
-                    void api
-                      .addToPlaylist(pl.id, track)
+                    void ensureResolved(track)
+                      .then((t) => api.addToPlaylist(pl.id, t))
                       .then(() => useLibrary.getState().refreshPlaylists())
                       .then(
                         () => done(`Added to ${pl.name}`),

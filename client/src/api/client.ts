@@ -3,6 +3,7 @@ import type {
   AudioFormat,
   HealthStatus,
   HomeFeed,
+  ImportJob,
   PlaylistDetail,
   PlaylistSummary,
   SearchResponse,
@@ -45,6 +46,9 @@ export const api = {
   track: (id: string) => request<Track>(`/track/${enc(id)}`),
   upNext: (id: string) => request<Track[]>(`/up-next/${enc(id)}`),
   album: (id: string) => request<{ album: AlbumResult; tracks: Track[] }>(`/album/${enc(id)}`),
+  resolve: (track: Track) => request<Track>('/resolve', { method: 'POST', ...json({ track }) }),
+  importPlaylist: (url: string) => request<ImportJob>('/playlists/import', { method: 'POST', ...json({ url }) }),
+  importStatus: (id: string) => request<ImportJob>(`/imports/${enc(id)}`),
   prefetch: (id: string, format: AudioFormat) =>
     request<{ status: string }>(`/prefetch/${enc(id)}?format=${format}`, { method: 'POST' }),
 

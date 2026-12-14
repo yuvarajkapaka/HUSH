@@ -24,6 +24,8 @@ model Track {
   album        String?
   thumbnailUrl String
   durationSec  Int
+  spotifyId    String?
+  isrc         String?
   updatedAt    DateTime        @updatedAt
   playlists    PlaylistTrack[]
   likes        Like[]
@@ -74,4 +76,13 @@ model History {
   playedAt DateTime @default(now())
 
   @@index([userId, playedAt])
+}
+
+/// Cached Spotify → YouTube audio matches, so each song is only matched once.
+model TrackMatch {
+  spotifyId String   @id
+  videoId   String?
+  /// 0..1 match score; null videoId means "no acceptable match found".
+  score     Float
+  createdAt DateTime @default(now())
 }

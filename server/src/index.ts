@@ -4,6 +4,7 @@ import { config } from './config.ts';
 import { errorHandler } from './lib/http.ts';
 import { getHealth } from './lib/health.ts';
 import { healthRouter } from './routes/health.ts';
+import { importsRouter } from './routes/imports.ts';
 import { libraryRouter } from './routes/library.ts';
 import { musicRouter } from './routes/music.ts';
 import { cache } from './services.ts';
@@ -15,6 +16,7 @@ app.use(express.json({ limit: '100kb' }));
 const api = express.Router();
 api.use(healthRouter);
 api.use(musicRouter);
+api.use(importsRouter);
 api.use(libraryRouter);
 app.use('/api', api);
 app.use('/api', (_req, res) => {

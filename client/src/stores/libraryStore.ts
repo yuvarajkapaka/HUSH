@@ -1,7 +1,22 @@
 import { create } from 'zustand';
 import type { PlaylistSummary, Track } from '@hush/shared';
+import { ensureResolved } from '../lib/resolve.ts';
 import { api } from '../api/client.ts';
 import { useUi } from './uiStore.ts';
+
+/** Liked songs are found by YouTube id or Spotify id, so search results show the heart too. */
+function idsOf(tracks: Track[]): Set<string> {
+  const ids = new Set<string>();
+  for (const t of tracks) {
+    if (t.videoId) ids.add(t.videoId);
+    if (t.spotifyId) ids.add(`sp:${t.spotifyId}`);
+  }
+  return ids;
+}
+
+export function isLikedIn(ids: Set<string>, t: Track): boolean {
+  return (t.videoId !== '' && ids.has(t.videoId)) || (!!t.spotifyId && ids.has(`sp:${t.spotifyId}`));
+}
 
 interface LibraryState {
   likedIds: Set<string>;
@@ -21,21 +36,23 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
 
   async load() {
     const [liked, playlists] = await Promise.all([api.likes(), api.playlists()]);
-    set({ liked, likedIds: new Set(liked.map((t) => t.videoId)), playlists, loaded: true });
+    set({ liked, likedIds: idsOf(liked), playlists, loaded: true });
   },
 
   toggleLike(track) {
     const { likedIds, liked } = get();
-    const wasLiked = likedIds.has(track.videoId);
-    const nextIds = new Set(likedIds);
-    if (wasLiked) nextIds.delete(track.videoId);
-    else nextIds.add(track.videoId);
+    const wasLiked = isLikedIn(likedIds, track);
+    const nextLiked = wasLiked ? liked.filter((t) => !isLikedIn(idsOf([track]), t)) : [track, ...liked];
     // Optimistic: the heart reacts instantly, and rolls back if the server says no.
-    set({
-      likedIds: nextIds,
-      liked: wasLiked ? liked.filter((t) => t.videoId !== track.videoId) : [track, ...liked],
+    set({ likedIds: idsOf(nextLiked), liked: nextLiked });
+    const req = ensureResolved(track).then((t) => {
+      if (!wasLiked && t !== track) {
+        // Store the playable version so Liked songs can play straight away.
+        const l = get().liked.map((x) => (x === track ? t : x));
+        set({ liked: l, likedIds: idsOf(l) });
+      }
+      return wasLiked ? api.unlike(t.videoId) : api.like(t);
     });
-    const req = wasLiked ? api.unlike(track.videoId) : api.like(track);
     req.catch(() => {
       set({ likedIds, liked });
       useUi.getState().showToast("Couldn't update your likes");

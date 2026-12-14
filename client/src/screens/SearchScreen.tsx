@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, type Variants } from 'motion/react';
-import type { SearchResponse, SearchType } from '@hush/shared';
+import { trackKey, type SearchResponse, type SearchType } from '@hush/shared';
 import { api } from '../api/client.ts';
 import { Artwork } from '../components/Artwork.tsx';
 import { EmptyState } from '../components/EmptyState.tsx';
@@ -149,7 +149,7 @@ export function SearchScreen() {
               onClick={remember}
             >
               {result.type === 'songs' &&
-                result.items.map((t) => <TrackRow key={t.videoId} track={t} onPlay={() => playTrack(t)} />)}
+                result.items.map((t) => <TrackRow key={trackKey(t)} track={t} onPlay={() => playTrack(t)} />)}
               {result.type === 'artists' &&
                 result.items.map((a) => (
                   <motion.li key={a.id} variants={listItem}>

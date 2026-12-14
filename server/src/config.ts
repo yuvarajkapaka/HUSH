@@ -57,5 +57,7 @@ export const config = {
   cacheDir: resolveFromServer(process.env.CACHE_DIR ?? './cache'),
   cacheMaxBytes: Math.round(Number(process.env.CACHE_MAX_GB ?? 5) * 1024 ** 3),
   ytdlpPath: process.env.YTDLP_PATH ?? null,
+  spotifyClientId: (process.env.SPOTIFY_CLIENT_ID ?? '').trim(),
+  spotifyClientSecret: (process.env.SPOTIFY_CLIENT_SECRET ?? '').trim(),
   clientDist: path.join(REPO_ROOT, 'client', 'dist'),
 } as const;

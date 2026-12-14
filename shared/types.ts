@@ -7,14 +7,35 @@
 /* Music                                                               */
 /* ------------------------------------------------------------------ */
 
+export const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+export const SPOTIFY_ID_RE = /^[A-Za-z0-9]{22}$/;
+
 export interface Track {
+  /**
+   * YouTube video id that the audio streams from. Empty ('') for a Spotify search result
+   * that hasn't been matched to YouTube yet: call POST /api/resolve before playing it.
+   */
   videoId: string;
   title: string;
   artist: string;
   album: string | null;
   thumbnailUrl: string;
   durationSec: number;
+  /** Set when the song came from Spotify's catalogue. */
+  spotifyId?: string | null;
+  /** International Standard Recording Code; the most reliable key for finding the same recording. */
+  isrc?: string | null;
 }
+
+/** True once the track has a YouTube audio source. */
+export const isResolved = (t: Track): boolean => VIDEO_ID_RE.test(t.videoId);
+
+/** Same song? Compares the YouTube id when both have one, else the Spotify id. */
+export const sameTrack = (a: Track, b: Track): boolean =>
+  (a.videoId !== '' && a.videoId === b.videoId) || (!!a.spotifyId && a.spotifyId === b.spotifyId);
+
+/** Stable identity for lists and comparisons, whether or not the track is resolved yet. */
+export const trackKey = (t: Track): string => (t.videoId ? t.videoId : `sp:${t.spotifyId ?? t.title}`);
 
 export interface ArtistResult {
   id: string;
@@ -40,8 +61,6 @@ export type SearchResponse =
 
 /** `opus` = WebM/Opus (format 251), `m4a` = AAC (format 140). Never MP3. */
 export type AudioFormat = 'opus' | 'm4a';
-
-export const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
 /* ------------------------------------------------------------------ */
 /* Users & library                                                     */
@@ -70,8 +89,24 @@ export interface HomeFeed {
   quickPicks: Track[];
 }
 
+export type CatalogueSource = 'spotify' | 'youtube';
+
+export interface ImportJob {
+  id: string;
+  status: 'running' | 'done' | 'error';
+  name: string;
+  total: number;
+  processed: number;
+  matched: number;
+  playlistId: string | null;
+  error: string | null;
+}
+
 export interface HealthStatus {
   ok: boolean;
+  /** Where search results come from: Spotify when keys are set, otherwise YouTube Music. */
+  catalogue: CatalogueSource;
+  spotify: { configured: boolean; ok: boolean; error: string | null };
   ytdlp: { ok: boolean; version: string | null; error: string | null };
   deno: { ok: boolean; version: string | null };
   checkedAt: number;

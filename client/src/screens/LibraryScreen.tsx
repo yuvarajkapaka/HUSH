@@ -6,6 +6,7 @@ import { Cover } from '../components/Cover.tsx';
 import { EmptyState } from '../components/EmptyState.tsx';
 import { LibraryIcon, PlusIcon } from '../components/icons.tsx';
 import { NewPlaylistForm } from '../components/NewPlaylistForm.tsx';
+import { ImportSheet } from '../components/ImportSheet.tsx';
 import { listItem } from '../components/TrackRow.tsx';
 import { useLibrary } from '../stores/libraryStore.ts';
 import { useUi } from '../stores/uiStore.ts';
@@ -16,6 +17,7 @@ export function LibraryScreen() {
   const playlists = useLibrary((s) => s.playlists);
   const loaded = useLibrary((s) => s.loaded);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   return (
     <div className="px-5 pt-[max(env(safe-area-inset-top),20px)]">
@@ -30,6 +32,16 @@ export function LibraryScreen() {
           <PlusIcon size={20} />
         </button>
       </header>
+
+      <button
+        type="button"
+        onClick={() => setImporting(true)}
+        className="mb-4 flex w-full items-center justify-center gap-2 rounded-[14px] bg-card py-3 text-[14px] font-medium text-text active:bg-card-hi"
+      >
+        <span className="h-2 w-2 rounded-full bg-[#1ed760]" aria-hidden="true" />
+        Import a Spotify playlist
+      </button>
+      <ImportSheet open={importing} onClose={() => setImporting(false)} />
 
       {creating && (
         <NewPlaylistForm

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
+import { trackKey } from '@hush/shared';
 import { api } from '../api/client.ts';
 import { Avatar } from '../components/Avatar.tsx';
 import { EmptyState } from '../components/EmptyState.tsx';
@@ -50,7 +51,7 @@ export function HomeScreen() {
             className="no-scrollbar flex snap-x gap-4 overflow-x-auto scroll-px-5 px-5 pb-1"
           >
             {recent.map((t, i) => (
-              <TrackCard key={t.videoId} track={t} onPlay={() => playTracks(recent, i)} />
+              <TrackCard key={trackKey(t)} track={t} onPlay={() => playTracks(recent, i)} />
             ))}
           </motion.ul>
         ) : (
@@ -77,7 +78,7 @@ export function HomeScreen() {
         ) : picks.length ? (
           <motion.ul variants={staggerList} initial="hidden" animate="show">
             {picks.map((t) => (
-              <TrackRow key={t.videoId} track={t} onPlay={() => playTrack(t)} />
+              <TrackRow key={trackKey(t)} track={t} onPlay={() => playTrack(t)} />
             ))}
           </motion.ul>
         ) : (
