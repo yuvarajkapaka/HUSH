@@ -1,0 +1,89 @@
+import { Link } from 'react-router-dom';
+import { motion } from 'motion/react';
+import { api } from '../api/client.ts';
+import { Avatar } from '../components/Avatar.tsx';
+import { EmptyState } from '../components/EmptyState.tsx';
+import { MusicIcon } from '../components/icons.tsx';
+import { CardRowSkeleton, TrackListSkeleton } from '../components/Skeleton.tsx';
+import { TrackCard } from '../components/TrackCard.tsx';
+import { TrackRow } from '../components/TrackRow.tsx';
+import { useAsync } from '../lib/useAsync.ts';
+import { usePlayer } from '../stores/playerStore.ts';
+import { useUser } from '../stores/userStore.ts';
+import { staggerList } from './SearchScreen.tsx';
+
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 5) return 'Late night';
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export function HomeScreen() {
+  const user = useUser((s) => s.user);
+  const playTracks = usePlayer((s) => s.playTracks);
+  const playTrack = usePlayer((s) => s.playTrack);
+  const feed = useAsync(() => api.home(), []);
+  const recent = feed.data?.recentlyPlayed ?? [];
+  const picks = feed.data?.quickPicks ?? [];
+  const loading = feed.status === 'loading' && !feed.data;
+
+  return (
+    <div className="pt-[max(env(safe-area-inset-top),20px)]">
+      <header className="flex items-center justify-between px-5">
+        <h1 className="text-[28px] font-semibold">{greeting()}</h1>
+        {user && <Avatar name={user.name} color={user.avatarColor} size={34} />}
+      </header>
+
+      <section className="mt-7">
+        <h2 className="mb-3 px-5 text-[18px] font-semibold">Recently played</h2>
+        {loading ? (
+          <div className="px-5">
+            <CardRowSkeleton />
+          </div>
+        ) : recent.length ? (
+          <motion.ul
+            variants={staggerList}
+            initial="hidden"
+            animate="show"
+            className="no-scrollbar flex snap-x gap-4 overflow-x-auto scroll-px-5 px-5 pb-1"
+          >
+            {recent.map((t, i) => (
+              <TrackCard key={t.videoId} track={t} onPlay={() => playTracks(recent, i)} />
+            ))}
+          </motion.ul>
+        ) : (
+          <div className="mx-5 rounded-[16px] bg-card">
+            <EmptyState
+              icon={<MusicIcon />}
+              title="Nothing played yet"
+              body="Songs you play show up here so you can get back to them."
+              action={
+                <Link to="/search" className="rounded-full bg-text px-5 py-2.5 text-[14px] font-semibold text-bg">
+                  Find a song
+                </Link>
+              }
+            />
+          </div>
+        )}
+      </section>
+
+      <section className="mt-9 px-5">
+        <h2 className="mb-1 text-[18px] font-semibold">Quick picks</h2>
+        <p className="mb-2 text-[13px] text-muted">{recent.length ? 'Based on what you played last' : 'Popular right now'}</p>
+        {loading ? (
+          <TrackListSkeleton rows={6} />
+        ) : picks.length ? (
+          <motion.ul variants={staggerList} initial="hidden" animate="show">
+            {picks.map((t) => (
+              <TrackRow key={t.videoId} track={t} onPlay={() => playTrack(t)} />
+            ))}
+          </motion.ul>
+        ) : (
+          <EmptyState title="No picks right now" body="The music source is quiet. Pull up search instead." />
+        )}
+      </section>
+    </div>
+  );
+}

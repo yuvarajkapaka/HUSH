@@ -44,7 +44,7 @@ interface PlayerState {
   queueOpen: boolean;
   error: string | null;
 
-  playTracks(tracks: Track[], startIndex?: number): void;
+  playTracks(tracks: Track[], startIndex?: number, opts?: { shuffle?: boolean }): void;
   playTrack(track: Track): void;
   togglePlay(): void;
   next(auto?: boolean): void;
@@ -115,8 +115,12 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     queueOpen: false,
     error: null,
 
-    playTracks(tracks, startIndex = 0) {
+    playTracks(tracks, startIndex = 0, opts = {}) {
       if (!tracks.length) return;
+      if (opts.shuffle) {
+        set({ shuffle: true });
+        startIndex = Math.floor(Math.random() * tracks.length);
+      }
       if (remote) {
         const first = tracks[startIndex];
         if (first) remote.playNow(first);

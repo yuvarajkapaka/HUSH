@@ -58,9 +58,9 @@ export const api = {
   playlists: () => request<PlaylistSummary[]>('/playlists'),
   playlist: (id: string) => request<PlaylistDetail>(`/playlists/${enc(id)}`),
   createPlaylist: (name: string, tracks: Track[] = []) =>
-    request<PlaylistSummary>('/playlists', { method: 'POST', ...json({ name, tracks }) }),
+    request<PlaylistDetail>('/playlists', { method: 'POST', ...json({ name, tracks }) }),
   renamePlaylist: (id: string, name: string) =>
-    request<PlaylistSummary>(`/playlists/${enc(id)}`, { method: 'PATCH', ...json({ name }) }),
+    request<PlaylistDetail>(`/playlists/${enc(id)}`, { method: 'PATCH', ...json({ name }) }),
   deletePlaylist: (id: string) => request<void>(`/playlists/${enc(id)}`, { method: 'DELETE' }),
   addToPlaylist: (id: string, track: Track) =>
     request<PlaylistDetail>(`/playlists/${enc(id)}/tracks`, { method: 'POST', ...json({ track }) }),

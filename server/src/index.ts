@@ -4,6 +4,7 @@ import { config } from './config.ts';
 import { errorHandler } from './lib/http.ts';
 import { getHealth } from './lib/health.ts';
 import { healthRouter } from './routes/health.ts';
+import { libraryRouter } from './routes/library.ts';
 import { musicRouter } from './routes/music.ts';
 import { cache } from './services.ts';
 
@@ -14,6 +15,7 @@ app.use(express.json({ limit: '100kb' }));
 const api = express.Router();
 api.use(healthRouter);
 api.use(musicRouter);
+api.use(libraryRouter);
 app.use('/api', api);
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });
@@ -28,3 +30,12 @@ server.listen(config.port, () => {
     console.log(`[hush] yt-dlp ${h.ytdlp.version ?? 'MISSING'} · deno ${h.deno.version ?? 'MISSING'}`),
   );
 });
+
+/* Exit promptly on restart/stop: open keep-alive sockets and streams must not hold the process. */
+function shutdown(): void {
+  server.close();
+  server.closeAllConnections();
+  setTimeout(() => process.exit(0), 300).unref();
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);

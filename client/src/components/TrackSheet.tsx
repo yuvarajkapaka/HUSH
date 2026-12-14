@@ -5,6 +5,7 @@ import { usePlayer } from '../stores/playerStore.ts';
 import { useUi } from '../stores/uiStore.ts';
 import { Artwork } from './Artwork.tsx';
 import { BottomSheet } from './BottomSheet.tsx';
+import { NewPlaylistForm } from './NewPlaylistForm.tsx';
 import { HeartFilledIcon, HeartIcon, NextIcon, PlusIcon, QueueIcon } from './icons.tsx';
 
 /** Long-press style options for any song: queue, like, add to playlist. */
@@ -15,6 +16,7 @@ export function TrackSheet() {
   const liked = useLibrary((s) => (track ? s.likedIds.has(track.videoId) : false));
   const playlists = useLibrary((s) => s.playlists);
   const [picking, setPicking] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const done = (msg: string) => {
     toast(msg);
@@ -53,26 +55,34 @@ export function TrackSheet() {
             </ul>
           ) : (
             <ul>
-              <SheetAction
-                icon={<PlusIcon size={20} />}
-                label="New playlist"
-                onClick={async () => {
-                  const name = window.prompt('Playlist name')?.trim();
-                  if (!name) return;
-                  await api.createPlaylist(name, [track]);
-                  await useLibrary.getState().refreshPlaylists();
-                  done(`Added to ${name}`);
-                }}
-              />
+              {creating ? (
+                <li>
+                  <NewPlaylistForm
+                    onCancel={() => setCreating(false)}
+                    onCreate={async (name) => {
+                      await api.createPlaylist(name, [track]);
+                      await useLibrary.getState().refreshPlaylists();
+                      setCreating(false);
+                      done(`Added to ${name}`);
+                    }}
+                  />
+                </li>
+              ) : (
+                <SheetAction icon={<PlusIcon size={20} />} label="New playlist" onClick={() => setCreating(true)} />
+              )}
               {playlists.map((pl) => (
                 <SheetAction
                   key={pl.id}
                   icon={<Artwork url={pl.coverUrls[0] ?? ''} size={120} className="h-6 w-6" rounded="rounded-[6px]" />}
                   label={pl.name}
-                  onClick={async () => {
-                    await api.addToPlaylist(pl.id, track);
-                    await useLibrary.getState().refreshPlaylists();
-                    done(`Added to ${pl.name}`);
+                  onClick={() => {
+                    void api
+                      .addToPlaylist(pl.id, track)
+                      .then(() => useLibrary.getState().refreshPlaylists())
+                      .then(
+                        () => done(`Added to ${pl.name}`),
+                        () => toast("Couldn't add to playlist"),
+                      );
                   }}
                 />
               ))}
