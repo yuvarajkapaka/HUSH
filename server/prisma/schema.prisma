@@ -1,0 +1,77 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id          String     @id
+  name        String
+  avatarColor String
+  createdAt   DateTime   @default(now())
+  playlists   Playlist[]
+  likes       Like[]
+  history     History[]
+}
+
+model Track {
+  videoId      String          @id
+  title        String
+  artist       String
+  album        String?
+  thumbnailUrl String
+  durationSec  Int
+  updatedAt    DateTime        @updatedAt
+  playlists    PlaylistTrack[]
+  likes        Like[]
+  history      History[]
+}
+
+model Playlist {
+  id        String          @id @default(cuid())
+  name      String
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  tracks    PlaylistTrack[]
+
+  @@index([userId])
+}
+
+model PlaylistTrack {
+  id         String   @id @default(cuid())
+  playlistId String
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  videoId    String
+  track      Track    @relation(fields: [videoId], references: [videoId])
+  position   Int
+  addedAt    DateTime @default(now())
+
+  @@index([playlistId, position])
+}
+
+model Like {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  videoId   String
+  track     Track    @relation(fields: [videoId], references: [videoId])
+  createdAt DateTime @default(now())
+
+  @@id([userId, videoId])
+  @@index([userId, createdAt])
+}
+
+model History {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  videoId  String
+  track    Track    @relation(fields: [videoId], references: [videoId])
+  playedAt DateTime @default(now())
+
+  @@index([userId, playedAt])
+}

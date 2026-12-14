@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dev-dist/
+.env
+*.log
+server/cache/
+server/*.db
+server/*.db-journal
+server/src/generated/
+.DS_Store
