@@ -24,7 +24,12 @@ export interface RemoteController {
   seek(sec: number): void;
   playNow(track: Track): void;
   addToQueue(track: Track): void;
+  reorder(uids: string[]): void;
+  remove(uid: string): void;
 }
+
+/** True while transport controls are routed to a Jam room. */
+export const isRemote = (): boolean => remote !== null;
 
 let remote: RemoteController | null = null;
 export function setRemoteController(c: RemoteController | null): void {
@@ -224,11 +229,13 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     },
 
     jumpTo(uid) {
+      if (remote) return; // a Jam plays in the room's order
       const i = get().queue.findIndex((e) => e.uid === uid);
       if (i >= 0) start(i);
     },
 
     toggleShuffle() {
+      if (remote) return;
       const s = get();
       if (!s.shuffle) {
         const head = s.queue.slice(0, s.index + 1);
@@ -241,6 +248,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     },
 
     cycleRepeat() {
+      if (remote) return;
       const order: RepeatMode[] = ['off', 'all', 'one'];
       set((s) => ({ repeat: order[(order.indexOf(s.repeat) + 1) % order.length] as RepeatMode }));
     },
@@ -267,6 +275,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     },
 
     removeFromQueue(uid) {
+      if (remote) return remote.remove(uid);
       const s = get();
       const i = s.queue.findIndex((e) => e.uid === uid);
       if (i < 0 || i === s.index) return;
@@ -279,6 +288,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     reorderUpcoming(upcoming) {
       const s = get();
+      if (remote) {
+        // Show the new order right away; the room's next state confirms it.
+        set({ queue: [...s.queue.slice(0, s.index + 1), ...upcoming] });
+        return remote.reorder(upcoming.map((e) => e.uid));
+      }
       const queue = [...s.queue.slice(0, s.index + 1), ...upcoming];
       set(s.shuffle ? { queue } : { queue, original: queue });
     },

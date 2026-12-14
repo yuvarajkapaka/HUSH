@@ -10,7 +10,8 @@ type EngineEvent =
   | 'waiting'
   | 'ended'
   | 'error'
-  | 'loadedmetadata';
+  | 'loadedmetadata'
+  | 'canplay';
 
 /**
  * iOS suspends Web Audio when the screen locks, which would silence a media element routed

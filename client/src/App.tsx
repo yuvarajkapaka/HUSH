@@ -11,22 +11,18 @@ import { TrackSheet } from './components/TrackSheet.tsx';
 import { useAccentSync } from './hooks/useAccentSync.ts';
 import { AlbumScreen } from './screens/AlbumScreen.tsx';
 import { HomeScreen } from './screens/HomeScreen.tsx';
+import { JamLanding } from './screens/JamLanding.tsx';
+import { JamRoom } from './screens/JamRoom.tsx';
+import { FloatingReactions } from './components/jam/FloatingReactions.tsx';
 import { LibraryScreen } from './screens/LibraryScreen.tsx';
 import { LikedScreen } from './screens/LikedScreen.tsx';
 import { Onboarding } from './screens/Onboarding.tsx';
 import { PlaylistScreen } from './screens/PlaylistScreen.tsx';
 import { SearchScreen } from './screens/SearchScreen.tsx';
+import { rememberedRoom, useJam } from './stores/jamStore.ts';
 import { useLibrary } from './stores/libraryStore.ts';
 import { usePlayer } from './stores/playerStore.ts';
 import { useUser } from './stores/userStore.ts';
-
-function Placeholder({ title }: { title: string }) {
-  return (
-    <div className="px-5 pt-[max(env(safe-area-inset-top),20px)]">
-      <h1 className="text-[28px] font-semibold">{title}</h1>
-    </div>
-  );
-}
 
 export function App() {
   const user = useUser((s) => s.user);
@@ -40,6 +36,9 @@ export function App() {
       .register(user)
       .then(() => useLibrary.getState().load())
       .catch(() => {});
+    // Refreshed mid-Jam? Rejoin quietly.
+    const code = rememberedRoom();
+    if (code) void useJam.getState().join(code);
   }, [user]);
 
   if (!user) return <Onboarding />;
@@ -58,7 +57,8 @@ function Shell() {
           <Route path="/library/liked" element={<LikedScreen />} />
           <Route path="/playlist/:id" element={<PlaylistScreen />} />
           <Route path="/album/:id" element={<AlbumScreen />} />
-          <Route path="/jam/*" element={<Placeholder title="Jam" />} />
+          <Route path="/jam" element={<JamLanding />} />
+          <Route path="/jam/:code" element={<JamRoom />} />
           <Route path="*" element={<HomeScreen />} />
         </Routes>
       </main>
@@ -68,6 +68,7 @@ function Shell() {
       </div>
       <AnimatePresence>{nowPlayingOpen && <NowPlaying key="np" />}</AnimatePresence>
       <TrackSheet />
+      <FloatingReactions />
       <Toast />
     </div>
   );

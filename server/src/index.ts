@@ -8,6 +8,7 @@ import { importsRouter } from './routes/imports.ts';
 import { libraryRouter } from './routes/library.ts';
 import { musicRouter } from './routes/music.ts';
 import { cache } from './services.ts';
+import { attachJam } from './jam/socket.ts';
 
 const app = express();
 app.disable('x-powered-by');
@@ -26,6 +27,7 @@ app.use(errorHandler);
 
 await cache.init();
 const server = http.createServer(app);
+const io = attachJam(server);
 server.listen(config.port, () => {
   console.log(`[hush] server listening on http://localhost:${config.port}`);
   void getHealth().then((h) =>
@@ -35,6 +37,7 @@ server.listen(config.port, () => {
 
 /* Exit promptly on restart/stop: open keep-alive sockets and streams must not hold the process. */
 function shutdown(): void {
+  void io.close();
   server.close();
   server.closeAllConnections();
   setTimeout(() => process.exit(0), 300).unref();

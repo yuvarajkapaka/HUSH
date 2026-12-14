@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { motion } from 'motion/react';
+import { useJam } from '../stores/jamStore.ts';
 import { HomeIcon, JamIcon, LibraryIcon, SearchIcon } from './icons.tsx';
 
 const TABS = [
@@ -10,6 +11,7 @@ const TABS = [
 ];
 
 export function TabBar() {
+  const inJam = useJam((s) => s.room !== null);
   return (
     <nav
       aria-label="Main"
@@ -27,8 +29,13 @@ export function TabBar() {
         >
           {({ isActive }) => (
             <>
-              <motion.span animate={{ scale: isActive ? 1 : 0.92 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }}>
+              <motion.span
+                className="relative"
+                animate={{ scale: isActive ? 1 : 0.92 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+              >
                 <Icon size={23} />
+                {to === '/jam' && inJam && <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-accent" aria-label="In a Jam" />}
               </motion.span>
               {label}
             </>
