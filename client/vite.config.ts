@@ -68,6 +68,7 @@ export default defineConfig({
     proxy: {
       '/api': { target: API, changeOrigin: true },
       '/socket.io': { target: API, ws: true, changeOrigin: true },
+      '/invite': { target: API, changeOrigin: true },
     },
   },
   build: {

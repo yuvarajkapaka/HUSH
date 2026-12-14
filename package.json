@@ -2,7 +2,7 @@
   "name": "hush",
   "private": true,
   "version": "0.1.0",
-  "description": "Hush — ad-free music with friends, synced.",
+  "description": "Hush \u2014 ad-free music with friends, synced.",
   "workspaces": [
     "shared",
     "server",
@@ -12,9 +12,11 @@
     "dev": "concurrently -k -n server,client -c magenta,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run typecheck && npm run build -w client",
     "start": "npm run start -w server",
+    "serve": "npm run build && npm start",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
     "db:migrate": "npm run db:migrate -w server",
-    "setup": "npm install && npm run db:migrate"
+    "setup": "npm install && npm run db:migrate",
+    "update:ytdlp": "python -m pip install -U \"yt-dlp[default]\""
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

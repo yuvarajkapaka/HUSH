@@ -1,3 +1,4 @@
+import { goToInvite } from '../api/client.ts';
 import { create } from 'zustand';
 import { EV, type ChatMessage, type ControlMode, type Reaction, type RoomState, type Track } from '@hush/shared';
 import { audioEngine } from '../audio/audioEngine.ts';
@@ -69,6 +70,9 @@ export const useJam = create<JamState>()((set, get) => {
       setTimeout(() => set((s) => ({ reactions: s.reactions.filter((x) => x.id !== r.id) })), 2600);
     });
     socket.on(EV.roomError, (e) => toast(e.message));
+    socket.on('connect_error', (err) => {
+      if (err.message === 'unauthorized') goToInvite();
+    });
     socket.on('disconnect', () => {
       if (get().status === 'joined') set({ status: 'reconnecting' });
     });

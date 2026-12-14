@@ -58,15 +58,17 @@ function fail<T>(ack: Ack<T> | undefined, error: string): void {
 }
 
 export function attachJam(server: http.Server, opts: { authorize?: (cookieHeader: string | undefined) => boolean } = {}): HushServer {
+  const authorize = opts.authorize;
   const io: HushServer = new Server(server, {
     serveClient: false,
+    // Refuse locked-out browsers at the transport handshake, before a session exists.
+    ...(authorize ? { allowRequest: (req, done) => done(null, authorize(req.headers.cookie)) } : {}),
     pingInterval: 10_000,
     pingTimeout: 8_000,
     maxHttpBufferSize: 64 * 1024,
   });
 
-  if (opts.authorize) {
-    const authorize = opts.authorize;
+  if (authorize) {
     io.use((socket, next) => {
       if (authorize(socket.handshake.headers.cookie)) next();
       else next(new Error('unauthorized'));

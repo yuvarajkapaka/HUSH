@@ -1,8 +1,11 @@
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import express from 'express';
 import { config } from './config.ts';
 import { errorHandler } from './lib/http.ts';
 import { getHealth } from './lib/health.ts';
+import { hasInvite, inviteEnabled, inviteGate, inviteRouter } from './lib/invite.ts';
 import { healthRouter } from './routes/health.ts';
 import { importsRouter } from './routes/imports.ts';
 import { libraryRouter } from './routes/library.ts';
@@ -11,8 +14,31 @@ import { musicRouter } from './routes/music.ts';
 import { cache } from './services.ts';
 import { attachJam } from './jam/socket.ts';
 
+if (config.isProd && (!inviteEnabled() || config.inviteCode === 'change-me')) {
+  console.error('[hush] Set INVITE_CODE in .env to something only your friends know before sharing Hush — anyone with the link could use it.');
+  process.exit(1);
+}
+if (config.isProd && config.inviteCode.length < 8) {
+  console.warn('[hush] INVITE_CODE is short. Something like "velvet-otter-42" is much harder to guess.');
+}
+const indexHtml = path.join(config.clientDist, 'index.html');
+if (config.isProd && !fs.existsSync(indexHtml)) {
+  console.error('[hush] No client build found. Run `npm run build` first.');
+  process.exit(1);
+}
+
 const app = express();
 app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+    ...(config.isProd ? { 'X-Frame-Options': 'SAMEORIGIN' } : {}),
+  });
+  next();
+});
+app.use(inviteRouter);
+app.use(inviteGate);
 app.use(express.json({ limit: '100kb' }));
 
 const api = express.Router();
@@ -25,15 +51,34 @@ app.use('/api', api);
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
+
+if (config.isProd) {
+  // Hashed assets are immutable; the shell, service worker and manifest must always revalidate.
+  app.use(
+    express.static(config.clientDist, {
+      index: false,
+      setHeaders(res, file) {
+        const rel = path.relative(config.clientDist, file).replace(/\\/g, '/');
+        res.set('Cache-Control', rel.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    }),
+  );
+  // SPA fallback: every other GET is a client route (/jam/ABCDEF, /playlist/…).
+  app.get(/^\/(?!api\/|socket\.io\/).*/, (_req, res) => {
+    res.set('Cache-Control', 'no-cache').sendFile(indexHtml);
+  });
+}
 app.use(errorHandler);
 
 await cache.init();
 const server = http.createServer(app);
-const io = attachJam(server);
+const io = attachJam(server, inviteEnabled() ? { authorize: hasInvite } : {});
 server.listen(config.port, () => {
   console.log(`[hush] server listening on http://localhost:${config.port}`);
   void getHealth().then((h) =>
-    console.log(`[hush] yt-dlp ${h.ytdlp.version ?? 'MISSING'} · deno ${h.deno.version ?? 'MISSING'}`),
+    console.log(
+      `[hush] yt-dlp ${h.ytdlp.version ?? 'MISSING'} · deno ${h.deno.version ?? 'MISSING'} · invite ${inviteEnabled() ? 'on' : 'OFF'}${config.isProd ? ' · serving client/dist' : ''}`,
+    ),
   );
 });
 

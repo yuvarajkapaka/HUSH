@@ -22,6 +22,12 @@ export class ApiError extends Error {
   }
 }
 
+/** The server is locked with an invite code and this browser hasn't entered it yet. */
+export function goToInvite(): void {
+  if (location.pathname.startsWith('/invite')) return;
+  location.assign(`/invite?next=${encodeURIComponent(location.pathname + location.search)}`);
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const user = loadUser();
@@ -29,7 +35,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
   const res = await fetch(`/api${path}`, { ...init, headers, credentials: 'same-origin' });
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+    if (res.status === 401 && body?.code === 'invite_required') goToInvite();
     throw new ApiError(res.status, body?.error ?? `Request failed (${res.status})`);
   }
   if (res.status === 204) return undefined as T;

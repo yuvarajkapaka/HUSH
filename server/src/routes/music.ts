@@ -6,6 +6,7 @@ import { cache, catalogue, source } from '../services.ts';
 import { resolveSpotifyTrack } from '../sources/matcher.ts';
 import { spotify } from '../sources/spotify.ts';
 import { parseCatalogueTrack } from '../lib/validate.ts';
+import { extractLimit, searchLimit, streamLimit } from '../lib/limits.ts';
 
 export const musicRouter = Router();
 
@@ -16,7 +17,7 @@ function formatOf(req: Request): AudioFormat {
   return req.query.format === 'm4a' ? 'm4a' : 'opus';
 }
 
-musicRouter.get('/search', async (req, res) => {
+musicRouter.get('/search', searchLimit, async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 200) : '';
   const type = (SEARCH_TYPES as readonly string[]).includes(String(req.query.type))
     ? (req.query.type as SearchType)
@@ -53,7 +54,7 @@ musicRouter.get('/album/:browseId', async (req, res) => {
 });
 
 /** Matches a Spotify catalogue track to its YouTube audio (strict duration/artist checks). */
-musicRouter.post('/resolve', async (req, res) => {
+musicRouter.post('/resolve', extractLimit, async (req, res) => {
   const track = parseCatalogueTrack((req.body as { track?: unknown }).track);
   if (track.videoId) {
     res.json(track);
@@ -64,12 +65,12 @@ musicRouter.post('/resolve', async (req, res) => {
   res.json(resolved);
 });
 
-musicRouter.get('/stream/:videoId', async (req, res) => {
+musicRouter.get('/stream/:videoId', streamLimit, async (req, res) => {
   const id = assertVideoId(req.params.videoId);
   await cache.serve(req, res, id, formatOf(req));
 });
 
-musicRouter.post('/prefetch/:videoId', (req, res) => {
+musicRouter.post('/prefetch/:videoId', extractLimit, (req, res) => {
   const id = assertVideoId(req.params.videoId);
   res.status(202).json({ status: cache.prefetch(id, formatOf(req)) });
 });

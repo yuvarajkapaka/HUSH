@@ -1,0 +1,128 @@
+# Hush
+
+Ad-free music for you and your friends, running on your own laptop. Search, play at the best quality YouTube offers, build playlists, save songs for offline, and **Jam**: listen together in sync from different phones.
+
+- **Audio:** Opus ~160 kbps (YouTube format 251), falling back to AAC 128 kbps (140) on browsers without Opus (older iPhones). Never transcoded to MP3.
+- **Catalogue:** YouTube Music by default. Add Spotify keys and search, artwork and playlist import come from Spotify instead. Each song is matched to its YouTube audio by ISRC, then title, artist and duration (±12 s), and covers, live versions and remixes are rejected.
+- **Jam:** a 6-letter room code or QR. The server keeps the clock, and every phone corrects its own drift every 2 seconds, so you all hear the same second of the same song.
+
+---
+
+## 1. Setup (once)
+
+You need **Node 20+**, **Python 3**, **yt-dlp** and **Deno** (yt-dlp uses Deno to read YouTube's player).
+
+```bash
+# Windows
+winget install DenoLand.Deno
+python -m pip install -U "yt-dlp[default]"
+
+# macOS
+brew install deno node python
+python3 -m pip install -U "yt-dlp[default]"
+```
+
+Then, in this folder:
+
+```bash
+cp .env.example .env      # Windows PowerShell: copy .env.example .env
+npm run setup             # installs packages and creates the database
+```
+
+Open `.env` and set **`INVITE_CODE`** to something only your friends will know, like `velvet-otter-42`.
+
+## 2. Run it
+
+**While developing** (hot reload, on your laptop):
+
+```bash
+npm run dev
+```
+
+Open http://localhost:5190. Phones on the same Wi-Fi can use `http://<your-laptop-ip>:5190`.
+
+**For friends** (the fast, optimised build):
+
+```bash
+npm run serve             # builds the app, then serves everything on http://localhost:3001
+```
+
+Production refuses to start until `INVITE_CODE` is set. Everyone enters the code once per browser, and changing it signs everyone out.
+
+## 3. Share it over the internet (free, no router setup)
+
+Use a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/). You don't need an account or open ports, and it gives you HTTPS, which phones need for lock-screen controls and "Add to Home Screen".
+
+```bash
+# install once
+winget install Cloudflare.cloudflared     # Windows
+brew install cloudflared                  # macOS
+
+# with `npm run serve` running in another terminal:
+cloudflared tunnel --url http://localhost:3001
+```
+
+It prints a link like `https://random-words.trycloudflare.com`. Send it, plus the invite code, to your friends. The link changes each time you start the tunnel. For a fixed address, set up a named tunnel with a free Cloudflare account.
+
+**On phones:** open the link → Share → **Add to Home Screen**. Hush then opens full-screen like an app.
+
+## 4. Optional: Spotify catalogue
+
+1. Go to https://developer.spotify.com/dashboard → **Create app** (any name; redirect URI `http://127.0.0.1:3001` and "Web API").
+2. Copy the **Client ID** and **Client secret** into `.env`:
+   ```
+   SPOTIFY_CLIENT_ID=...
+   SPOTIFY_CLIENT_SECRET=...
+   ```
+3. Restart. Search now uses Spotify, and **Library → Import a Spotify playlist** works.
+
+Spotify only supplies song information. Its API has no audio, so playback always comes from YouTube.
+
+## 5. Keeping it working
+
+YouTube changes often. When songs stop starting (the app shows a calm "new songs may be slow" banner), update yt-dlp:
+
+```bash
+npm run update:ytdlp
+```
+
+## Good to know
+
+| | |
+|---|---|
+| Audio cache | `server/cache/`, up to 5 GB (`CACHE_MAX_GB`). The least recently played songs are deleted first. Songs stream while they download, so the first play of a song takes a few seconds and replays are instant. |
+| Offline | Download any playlist, album or Liked songs to the phone (the ⬇ button). Downloads include lyrics and play with no connection. |
+| Sound | Now Playing → sliders icon: 5-band EQ, presets, and "Even out volume" (compressor). iPhones skip EQ so lock-screen playback keeps working. |
+| Lyrics | Synced lyrics from [LRCLIB](https://lrclib.net). Tap a line to jump to it. |
+| Limits | Per visitor: 60 searches/min, 300 audio requests/min, 40 new extractions/min, 10 wrong invite codes per 15 min. |
+| Data | `server/hush.db` (SQLite). Accounts are just a name and colour; there are no passwords. Your identity is a random id kept in the browser. |
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Server (3001) and client (5190) with hot reload |
+| `npm run serve` | Build and run production on 3001 |
+| `npm run build` / `npm start` | The two halves of `serve` |
+| `npm run typecheck` | Strict TypeScript check of server and client |
+| `npm run update:ytdlp` | Update yt-dlp |
+| `npm run db:migrate` | Apply database migrations |
+
+## Project layout
+
+```
+shared/types.ts          Track, RoomState and every socket event, shared by both sides
+server/src/
+  sources/               youtube.ts (youtubei.js + yt-dlp), spotify.ts, matcher.ts
+  cache/                 stream-while-downloading cache with LRU eviction
+  routes/                search, stream, library, imports, lyrics, health
+  jam/                   rooms and the Socket.IO protocol
+  lib/invite.ts          the invite gate
+client/src/
+  audio/                 audio engine (EQ, analyser, offline), Media Session
+  jam/                   clock sync + drift correction
+  stores/                Zustand stores (player, library, jam, downloads)
+  screens/, components/  UI
+```
+
+Hush is for personal use with friends. Respect the terms of the services it talks to, and don't run it as a public service.

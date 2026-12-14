@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { LyricLine, Lyrics } from '@hush/shared';
 import { HttpError } from '../lib/http.ts';
 import { TtlCache } from '../lib/ttlCache.ts';
+import { lyricsLimit } from '../lib/limits.ts';
 
 /** Synced lyrics from LRCLIB (free, open lyrics database). */
 export const lyricsRouter = Router();
@@ -41,7 +42,7 @@ async function lrc(path: string): Promise<unknown> {
   return res.json();
 }
 
-lyricsRouter.get('/lyrics', async (req, res) => {
+lyricsRouter.get('/lyrics', lyricsLimit, async (req, res) => {
   const q = req.query as Record<string, string | undefined>;
   const title = clean(String(q.title ?? '')).slice(0, 200);
   const artist = String(q.artist ?? '').split(',')[0]?.trim().slice(0, 200) ?? '';
