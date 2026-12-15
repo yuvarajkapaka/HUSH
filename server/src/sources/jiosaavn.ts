@@ -31,6 +31,8 @@ interface SaavnSong {
   durationSec: number;
   encryptedUrl: string;
   has320: boolean;
+  /** Ready-made CDN link from a relay (see relaySearch); used instead of encryptedUrl. */
+  directUrl?: string;
 }
 
 const unescapeHtml = (s: string): string =>
@@ -72,6 +74,57 @@ async function search(query: string): Promise<SaavnSong[]> {
   });
 }
 
+/**
+ * Public JioSaavn relays running in India (the same ones PulseWave uses). Asked only when JioSaavn
+ * itself finds nothing, which is what happens from servers abroad: JioSaavn hides most English
+ * songs outside India. Only the song search goes through them; audio still comes from JioSaavn's CDN.
+ */
+const RELAYS = ['https://jiosaavn-api-privatecvc2.vercel.app/search/songs', 'https://jiosavan-api-with-playlist.vercel.app/api/search/songs'];
+const CDN_URL = /^https:\/\/aac\.saavncdn\.com\/[\w/-]+\.mp4$/;
+
+type RelaySong = {
+  id?: string;
+  name?: string;
+  duration?: string | number;
+  primaryArtists?: string;
+  artists?: { primary?: { name?: string }[] };
+  downloadUrl?: { quality?: string; link?: string; url?: string }[];
+};
+
+async function relaySearch(query: string): Promise<SaavnSong[]> {
+  for (const base of RELAYS) {
+    try {
+      const res = await fetch(`${base}?${new URLSearchParams({ query, limit: '10' })}`, {
+        headers: { 'User-Agent': UA, Accept: 'application/json' },
+        signal: AbortSignal.timeout(4_000),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as { data?: { results?: RelaySong[] } };
+      const songs = (data.data?.results ?? []).flatMap((r): SaavnSong[] => {
+        const best = r.downloadUrl?.at(-1);
+        const url = best?.link ?? best?.url ?? '';
+        if (!r.id || !r.name || !CDN_URL.test(url)) return [];
+        const artist = r.primaryArtists ?? (r.artists?.primary ?? []).map((a) => a.name ?? '').filter(Boolean).join(', ');
+        return [
+          {
+            id: r.id,
+            title: unescapeHtml(r.name),
+            artist: unescapeHtml(artist),
+            durationSec: Number(r.duration ?? 0) || 0,
+            encryptedUrl: '',
+            has320: /_320\.mp4$/.test(url),
+            directUrl: url,
+          },
+        ];
+      });
+      if (songs.length) return songs;
+    } catch {
+      // next relay
+    }
+  }
+  return [];
+}
+
 /** Video-title noise that isn't part of the song's name. */
 const NOISE = /\((?:[^)]*\b(?:official|video|audio|lyrics?|lyrical|visuali[sz]er|remaster(?:ed)?|4k|hd|full song|music video)\b[^)]*)\)|\[[^\]]*\]/gi;
 
@@ -109,20 +162,29 @@ export async function findOnJioSaavn(info: TrackInfo, { loose = false }: { loose
   const key = `${loose ? 'loose|' : ''}${normalize(info.title)}|${normalize(info.artist)}|${info.durationSec}`;
   if (matchCache.get(key) !== undefined) return matchCache.get(key) ?? null;
   const want: Track = { videoId: 'want', title: bareTitle(info), artist: info.artist, album: null, thumbnailUrl: '', durationSec: info.durationSec };
-  let best: { song: SaavnSong; score: number } | null = null;
-  for (const song of await search(queryFor(info))) {
-    // Length must be known on both sides and nearly identical: that's what makes it the same recording.
-    const maxDiff = loose ? LOOSE_MAX_DURATION_DIFF : MAX_DURATION_DIFF;
-    if (!info.durationSec || !song.durationSec || Math.abs(info.durationSec - song.durationSec) > maxDiff) continue;
-    const score = scoreCandidate(want, { ...want, videoId: song.id, title: song.title, artist: song.artist, durationSec: loose ? info.durationSec : song.durationSec });
-    if (score >= (loose ? LOOSE_MIN_SCORE : MIN_SCORE) && score > (best?.score ?? 0)) best = { song, score };
-  }
-  matchCache.set(key, best?.song ?? null);
-  return best?.song ?? null;
+  const query = queryFor(info);
+  const pick = (songs: SaavnSong[]): SaavnSong | null => {
+    let best: { song: SaavnSong; score: number } | null = null;
+    for (const song of songs) {
+      // Length must be known on both sides and nearly identical: that's what makes it the same recording.
+      const maxDiff = loose ? LOOSE_MAX_DURATION_DIFF : MAX_DURATION_DIFF;
+      if (!info.durationSec || !song.durationSec || Math.abs(info.durationSec - song.durationSec) > maxDiff) continue;
+      const score = scoreCandidate(want, { ...want, videoId: song.id, title: song.title, artist: song.artist, durationSec: loose ? info.durationSec : song.durationSec });
+      if (score >= (loose ? LOOSE_MIN_SCORE : MIN_SCORE) && score > (best?.score ?? 0)) best = { song, score };
+    }
+    return best?.song ?? null;
+  };
+  // Start the relay search alongside, so a miss on JioSaavn itself costs no extra time.
+  const relay = relaySearch(query);
+  relay.catch(() => {});
+  const found = pick(await search(query).catch(() => [])) ?? pick(await relay);
+  matchCache.set(key, found);
+  return found;
 }
 
 /** A playable 320 kbps (or best available) URL for a song, plus the headers the CDN wants. */
 async function mediaUrl(song: SaavnSong): Promise<string[]> {
+  if (song.directUrl) return [song.directUrl];
   const urls: string[] = [];
   const data = await call<{ auth_url?: string }>({
     __call: 'song.generateAuthToken',
