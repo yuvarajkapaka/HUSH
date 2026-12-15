@@ -49,6 +49,17 @@ export function PlayerBar() {
       className="relative z-30 grid h-[88px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,600px)_minmax(0,1fr)] items-center gap-6 border-t border-white/[0.06] bg-bg/70 px-4 backdrop-blur-2xl"
       aria-label="Player"
     >
+        {/* A faint wash of the song's colour from the cover side, and a hairline of it along the top edge. */}
+        <div
+          aria-hidden="true"
+          className="ambient pointer-events-none absolute inset-0 -z-10"
+          style={{ background: 'radial-gradient(40% 140% at 0% 100%, color-mix(in oklch, var(--accent-smooth) 16%, transparent), transparent 70%)' }}
+        />
+        <div
+          aria-hidden="true"
+          className="ambient pointer-events-none absolute inset-x-0 top-0 h-px"
+          style={{ background: 'linear-gradient(90deg, transparent, color-mix(in oklch, var(--accent-smooth) 45%, transparent), transparent)' }}
+        />
         <>
           <div className="flex min-w-0 items-center gap-3.5">
             <button type="button" onClick={() => p.setNowPlayingOpen(true)} aria-label="Open now playing" className="press h-14 w-14 shrink-0">

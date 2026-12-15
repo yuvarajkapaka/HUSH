@@ -7,6 +7,7 @@ import { api } from '../api/client.ts';
 import { AccountSheet } from '../components/AccountSheet.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { EmptyState } from '../components/EmptyState.tsx';
+import { HeroCard } from '../components/HeroCard.tsx';
 import { MusicIcon } from '../components/icons.tsx';
 import { CardRowSkeleton, TrackListSkeleton } from '../components/Skeleton.tsx';
 import { TrackCard } from '../components/TrackCard.tsx';
@@ -51,8 +52,21 @@ export function HomeScreen() {
         <ModeSwitch id="home" className="w-fit" />
       </div>
 
-      <section className="mt-7">
-        <h2 className="mb-3 px-5 text-[18px] font-semibold">Recently played</h2>
+      {recent[0] && (
+        <div className="mt-6">
+          <HeroCard track={recent[0]} onPlay={() => playTracks(recent, 0)} onShuffle={() => playTracks(recent, 0, { shuffle: true })} />
+        </div>
+      )}
+
+      <section className="mt-8">
+        <div className="mb-3 flex items-baseline justify-between px-5">
+          <h2 className="text-[18px] font-semibold lg:text-[20px]">Recently played</h2>
+          {recent.length > 0 && (
+            <Link to="/history" className="text-[13px] font-medium text-muted transition-colors hover:text-text">
+              See all
+            </Link>
+          )}
+        </div>
         {loading ? (
           <div className="px-5">
             <CardRowSkeleton />
@@ -85,7 +99,7 @@ export function HomeScreen() {
       </section>
 
       <section className="mt-9 px-5">
-        <h2 className="mb-1 text-[18px] font-semibold">Quick picks</h2>
+        <h2 className="mb-1 text-[18px] font-semibold lg:text-[20px]">Quick picks</h2>
         <p className="mb-2 text-[13px] text-muted">{recent.length ? 'Based on what you played last' : 'Popular right now'}</p>
         {loading ? (
           <TrackListSkeleton rows={6} />

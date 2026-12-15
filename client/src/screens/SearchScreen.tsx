@@ -124,7 +124,7 @@ export function SearchScreen() {
 
   return (
     <div className="px-5 pt-[max(env(safe-area-inset-top),20px)]">
-      <h1 className="mb-4 text-[28px] font-semibold">Search</h1>
+      <h1 className="mb-4 text-[28px] font-semibold lg:pt-4 lg:text-[40px]">Search</h1>
 
       <label className="flex h-12 items-center gap-3 rounded-[14px] bg-card px-4 text-muted focus-within:text-text">
         <SearchIcon size={20} />
@@ -152,14 +152,17 @@ export function SearchScreen() {
       </div>
 
       {status === 'idle' && (
-        <RecentSearches
-          items={recent}
-          onPick={(q) => searchFor(q)}
-          onClear={() => {
-            clearRecentSearches();
-            setRecent([]);
-          }}
-        />
+        <>
+          <RecentSearches
+            items={recent}
+            onPick={(q) => searchFor(q)}
+            onClear={() => {
+              clearRecentSearches();
+              setRecent([]);
+            }}
+          />
+          <BrowseMoods onPick={(q) => searchFor(q, 'songs')} />
+        </>
       )}
       {status === 'loading' && !result && <TrackListSkeleton />}
       {status === 'error' && (
@@ -226,16 +229,49 @@ export function SearchScreen() {
   );
 }
 
+/** Starting points for an empty search. Each tile is tinted by the current accent only, at a different angle. */
+const MOODS: { label: string; q: string; at: string }[] = [
+  { label: 'Bollywood hits', q: 'bollywood hits', at: '0% 0%' },
+  { label: 'Punjabi', q: 'punjabi hits', at: '100% 0%' },
+  { label: 'Chill', q: 'chill songs', at: '0% 100%' },
+  { label: 'Romantic', q: 'romantic songs', at: '100% 100%' },
+  { label: 'Workout', q: 'workout songs', at: '50% 0%' },
+  { label: 'Lo-fi', q: 'lofi songs', at: '0% 50%' },
+  { label: 'Party', q: 'party songs', at: '100% 50%' },
+  { label: 'Indie', q: 'indie songs', at: '50% 100%' },
+];
+
+function BrowseMoods({ onPick }: { onPick: (q: string) => void }) {
+  return (
+    <section className="mt-8 pb-6">
+      <h2 className="mb-3 text-[18px] font-semibold lg:text-[20px]">Browse</h2>
+      <motion.ul variants={staggerList} initial="hidden" animate="show" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
+        {MOODS.map((m) => (
+          <motion.li key={m.label} variants={listItem}>
+            <motion.button
+              type="button"
+              onClick={() => onPick(m.q)}
+              whileHover={{ y: -3 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{ type: 'spring', duration: 0.35, bounce: 0 }}
+              className="group relative isolate flex aspect-[16/9] w-full items-end overflow-hidden rounded-[18px] border border-white/[0.06] bg-card p-4 text-left"
+            >
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 -z-10 opacity-70 transition-opacity duration-300 group-hover:opacity-100"
+                style={{ background: `radial-gradient(120% 120% at ${m.at}, color-mix(in oklch, var(--accent) 42%, transparent), transparent 70%)` }}
+              />
+              <span className="text-[16px] font-semibold lg:text-[18px]">{m.label}</span>
+            </motion.button>
+          </motion.li>
+        ))}
+      </motion.ul>
+    </section>
+  );
+}
+
 function RecentSearches({ items, onPick, onClear }: { items: string[]; onPick: (q: string) => void; onClear: () => void }) {
-  if (!items.length) {
-    return (
-      <EmptyState
-        icon={<SearchIcon />}
-        title="Find something to play"
-        body="Every song, ad-free, in the best quality available."
-      />
-    );
-  }
+  if (!items.length) return null;
   return (
     <div className="mt-4">
       <div className="mb-2 flex items-center justify-between">

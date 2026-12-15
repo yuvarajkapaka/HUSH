@@ -61,7 +61,7 @@ musicRouter.post('/prefetch/:videoId', extractLimit, (req, res) => {
 });
 
 /* Album art proxy: same-origin images let fast-average-color read pixels, and the PWA can cache them. */
-const IMAGE_HOSTS = [/\.googleusercontent\.com$/, /^i\d?\.ytimg\.com$/, /\.ggpht\.com$/, /^i\.scdn\.co$/, /^image-cdn-[a-z0-9-]+\.spotifycdn\.com$/, /^mosaic\.scdn\.co$/];
+const IMAGE_HOSTS = [/\.googleusercontent\.com$/, /^i\d?\.ytimg\.com$/, /\.ggpht\.com$/, /^i\.scdn\.co$/, /^image-cdn-[a-z0-9-]+\.spotifycdn\.com$/, /^mosaic\.scdn\.co$/, /^c\.saavncdn\.com$/];
 
 musicRouter.get('/img', async (req, res) => {
   let url: URL;

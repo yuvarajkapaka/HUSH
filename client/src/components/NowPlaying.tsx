@@ -166,12 +166,13 @@ export function NowPlaying() {
         <motion.div className="relative" variants={npRise}>
           {header}
         </motion.div>
-        <div className="relative mx-auto grid min-h-0 w-full max-w-[1320px] flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-16 px-12 pb-10">
-          <div className="mx-auto w-full max-w-[min(460px,52vh)]">
+        <div className="relative mx-auto grid min-h-0 w-full max-w-[1320px] flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-16 px-12 pb-8">
+          {/* The cover takes whatever height the controls leave, so nothing is cut off on short laptop screens. */}
+          <div className="mx-auto w-full max-w-[clamp(220px,calc(100dvh-390px),460px)]">
             {art}
             <motion.div variants={npRise}>
-              <Visualizer className="mt-5 h-8 w-full" />
-              <div className="mt-6">{details}</div>
+              <Visualizer className="mt-4 h-8 w-full [@media(max-height:760px)]:hidden" />
+              <div className="mt-5">{details}</div>
             </motion.div>
           </div>
           <motion.div className="relative h-full min-h-0 py-6" variants={npRise}>

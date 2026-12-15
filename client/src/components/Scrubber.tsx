@@ -12,6 +12,8 @@ export function Scrubber({ inline = false }: { inline?: boolean } = {}) {
   const [dragging, setDragging] = useState<number | null>(null);
   const progress = useMotionValue(0);
   const scaleX = useTransform(progress, (p) => Math.min(1, Math.max(0, p)));
+  // The thumb rides the same motion value: a percentage left offset, still no re-renders.
+  const thumbLeft = useTransform(scaleX, (p) => `${p * 100}%`);
 
   useEffect(() => {
     let raf = 0;
@@ -40,9 +42,22 @@ export function Scrubber({ inline = false }: { inline?: boolean } = {}) {
     <div className={inline ? 'flex w-full items-center gap-3 text-[12px] tabular-nums text-muted' : 'w-full'}>
       {inline && <span className="w-10 text-right">{elapsed}</span>}
       <div className={`group relative h-6 ${inline ? 'flex-1' : ''}`}>
-        <div className="absolute inset-x-0 top-1/2 h-[4px] -translate-y-1/2 overflow-hidden rounded-full bg-white/12">
-          <motion.div className="h-full origin-left rounded-full bg-text transition-colors group-hover:bg-accent" style={{ scaleX }} />
+        {/* Hover or drag: the track thickens a touch, the fill takes the song's colour with a soft glow, and a thumb appears. */}
+        <div
+          className={`absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden rounded-full bg-white/12 transition-[height] duration-200 ${dragging !== null ? 'h-[6px]' : 'h-[4px] group-hover:h-[6px]'}`}
+        >
+          <motion.div
+            className={`h-full origin-left rounded-full transition-colors duration-200 ${dragging !== null ? 'bg-accent' : 'bg-text group-hover:bg-accent'}`}
+            style={{ scaleX }}
+          />
         </div>
+        <motion.span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text shadow-[0_0_0_4px_color-mix(in_oklch,var(--accent)_35%,transparent),0_2px_8px_rgba(0,0,0,0.4)] transition-[opacity,scale] duration-200 ${
+            dragging !== null ? 'scale-100 opacity-100' : 'scale-50 opacity-0 group-hover:scale-100 group-hover:opacity-100'
+          }`}
+          style={{ left: thumbLeft }}
+        />
         <input
           type="range"
           min={0}

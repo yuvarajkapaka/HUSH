@@ -42,7 +42,16 @@ export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle, onRemo
         onClick={onPlay}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-[12px] px-1 py-2 text-left transition-colors active:bg-card lg:px-2 lg:hover:bg-white/[0.045]"
       >
-        <Artwork url={track.thumbnailUrl} size={120} className="h-12 w-12 shrink-0" rounded="rounded-[10px]" />
+        <span className="relative shrink-0">
+          <Artwork url={track.thumbnailUrl} size={120} className="h-12 w-12" rounded="rounded-[10px]" />
+          {/* Desktop hover: the cover dims and a play glyph fades in, so the row reads as playable. */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 hidden place-items-center rounded-[10px] bg-black/50 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 lg:grid"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z" /></svg>
+          </span>
+        </span>
         <div className="min-w-0 flex-1">
           <div className={`flex items-center gap-2 truncate text-[15px] ${isCurrent ? 'text-accent' : 'text-text'}`}>
             {isCurrent && <NowPlayingBars playing={isPlaying} />}
@@ -69,7 +78,7 @@ export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle, onRemo
         type="button"
         aria-label={`More options for ${track.title}`}
         onClick={() => openSheet(track)}
-        className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted transition-colors active:bg-card"
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted transition-[color,background-color] duration-200 hover:bg-white/[0.06] hover:text-text active:bg-card"
       >
         <MoreIcon size={20} />
       </button>
