@@ -1,3 +1,4 @@
+import { finalBackup, startBackups } from './lib/cloudBackup.ts';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -82,6 +83,7 @@ await cache.init();
 const server = http.createServer(app);
 const io = attachJam(server, inviteEnabled() ? { authorize: hasInvite } : {});
 server.listen(config.port, () => {
+  startBackups();
   console.log(`[hush] server listening on http://localhost:${config.port}`);
   if (inviteEnabled()) {
     console.log(`\n  Invite code: ${inviteCode}${inviteRotates ? '   (new every start; people already in stay in)' : ''}\n`);
@@ -96,12 +98,14 @@ server.listen(config.port, () => {
 });
 
 /* Exit promptly on restart/stop: open keep-alive sockets and streams must not hold the process. */
-function shutdown(): void {
+async function shutdown(): Promise<void> {
   stopExtractor();
   void io.close();
   server.close();
   server.closeAllConnections();
-  setTimeout(() => process.exit(0), 300).unref();
+  // On Hugging Face: one last save of the database before the Space sleeps (no-op elsewhere).
+  await finalBackup(8000);
+  process.exit(0);
 }
-process.once('SIGTERM', shutdown);
-process.once('SIGINT', shutdown);
+process.once('SIGTERM', () => void shutdown());
+process.once('SIGINT', () => void shutdown());

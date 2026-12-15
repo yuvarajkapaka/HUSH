@@ -1,0 +1,15 @@
+# Render Blueprint: Hush as a free Docker web service.
+# Render sleeps free services after ~15 minutes without visitors; the next visit wakes it (~1 minute).
+# The disk is wiped on restart, so the database is backed up to a private Hugging Face dataset (HF_TOKEN).
+services:
+  - type: web
+    name: hush
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /invite
+    envVars:
+      - key: HF_TOKEN
+        sync: false # you paste a Hugging Face Write token in the Render dashboard
+      - key: HUSH_BACKUP_REPO
+        sync: false # optional, default <your HF username>/hush-data

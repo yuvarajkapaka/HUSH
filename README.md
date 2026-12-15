@@ -83,6 +83,19 @@ npm run serve                   # Hush itself; the APK needs this running
 - **Back up `android/hush-release.jks` and `android/keystore.properties`.** They sign the app; without them, phones won't accept updates and friends would have to uninstall first. They're gitignored, so they exist only on this laptop.
 - The server publishes `/.well-known/assetlinks.json` (from `android/assetlinks.json`); that's what lets Android drop the browser bar.
 
+## 3b. Host it on Render (laptop can be off)
+
+Hush runs free on **Render** as a Docker web service (`render.yaml`), so it works when your computer is off.
+
+1. On huggingface.co (free account): create a **Write** access token (Settings → Access Tokens). It's only used for the backup.
+2. Optional, once: copy your current data (accounts, playlists, history) into the backup:
+   `powershell -ExecutionPolicy Bypass -File deploy\seed-data.ps1`
+3. Sign in to render.com with GitHub, open `https://render.com/deploy?repo=https://github.com/<you>/HUSH`, paste the token as `HF_TOKEN`, and click **Deploy Blueprint**. Render rebuilds on every push to GitHub.
+
+The invite code is in the service's **Logs** (new on every start), or set a fixed one with an `INVITE_CODE` environment variable.
+
+**How data survives:** Render's free disk is wiped on restart, so the database and sign-in secret are saved to a **private** Hugging Face dataset (`<username>/hush-data`) every 3 minutes when they change and on shutdown, and restored on start. **Free services sleep** after about 15 minutes without visitors; the next visit wakes it in about a minute. YouTube often blocks cloud servers, so songs not on JioSaavn may fail there. (The same image also runs as a Hugging Face Docker Space, which now needs HF PRO: `deploy\push-to-hf.ps1`.)
+
 ## 4. Spotify catalogue
 
 1. Go to https://developer.spotify.com/dashboard → **Create app** (any name; redirect URI `http://127.0.0.1:3001` and "Web API").

@@ -1,0 +1,11 @@
+**/node_modules
+.git
+.env
+android
+Hush.apk
+client/dist
+server/cache
+server/hush.db*
+server/.session-secret
+server/invite-code.txt
+server/src/generated
