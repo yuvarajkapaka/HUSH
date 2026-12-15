@@ -1,5 +1,8 @@
 import { SPOTIFY_ID_RE, type AlbumResult, type SearchType, type Track } from '@hush/shared';
 import { HttpError } from '../lib/http.ts';
+import { TtlCache } from '../lib/ttlCache.ts';
+import { saavnSuggestions } from './jiosaavn.ts';
+import { resolveSpotifyTrack } from './matcher.ts';
 import type { SearchResults } from './SourceAdapter.ts';
 import { spotify, spotifyConfigured, SpotifyError } from './spotify.ts';
 import { youtubeCatalogue } from './youtube.ts';
@@ -51,6 +54,32 @@ async function preferSpotify<T>(fromSpotify: () => Promise<T>, fromYouTube: () =
   return fromYouTube();
 }
 
+const saavnRadioCache = new TtlCache<string, Track[]>(300, 30 * 60_000);
+
+/**
+ * Up Next from JioSaavn's suggestions, each matched to a playable recording with the normal search.
+ * For servers YouTube blocks (Render), where YouTube Music's own "up next" fails with 403.
+ */
+async function saavnRadio(seed: Track): Promise<Track[]> {
+  const key = `${seed.title}|${seed.artist}|${seed.durationSec}`;
+  const hit = saavnRadioCache.get(key);
+  if (hit) return hit;
+  const picks = await saavnSuggestions({ title: seed.title, artist: seed.artist, durationSec: seed.durationSec });
+  const out: (Track | null)[] = new Array(picks.length).fill(null);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < picks.length) {
+      const i = next++;
+      out[i] = await resolveSpotifyTrack(picks[i]!).catch(() => null);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  const seen = new Set([seed.videoId]);
+  const tracks = out.filter((t): t is Track => !!t && !seen.has(t.videoId) && !!seen.add(t.videoId));
+  if (tracks.length) saavnRadioCache.set(key, tracks);
+  return tracks;
+}
+
 export const catalogue = {
   search(q: string, type: SearchType): Promise<SearchResults> {
     return preferSpotify(
@@ -62,7 +91,15 @@ export const catalogue = {
   radio(seed: Track): Promise<Track[]> {
     return preferSpotify(
       () => spotify.radio(seed),
-      () => youtubeCatalogue.radio(seed),
+      async () => {
+        try {
+          const tracks = await youtubeCatalogue.radio(seed);
+          if (tracks.length) return tracks;
+        } catch (e) {
+          console.warn(`[radio] YouTube Music up next failed (${e instanceof Error ? e.message.slice(0, 120) : e}); using JioSaavn suggestions`);
+        }
+        return saavnRadio(seed);
+      },
     );
   },
 

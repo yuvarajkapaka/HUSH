@@ -182,6 +182,46 @@ export async function findOnJioSaavn(info: TrackInfo, { loose = false }: { loose
   return found;
 }
 
+type RelaySuggestion = {
+  name?: string;
+  duration?: string | number;
+  album?: { name?: string };
+  artists?: { primary?: { name?: string }[] };
+  image?: { url?: string; link?: string }[];
+};
+
+/**
+ * JioSaavn's "more like this" for a song, as catalogue tracks without audio yet (videoId '').
+ * Used for Up Next where YouTube blocks the server. Goes through a relay in India for the same
+ * reason as relaySearch.
+ */
+export async function saavnSuggestions(info: TrackInfo, limit = 15): Promise<Track[]> {
+  const seed = await findOnJioSaavn(info);
+  if (!seed || !/^[\w-]{4,20}$/.test(seed.id)) return [];
+  const res = await fetch(`https://jiosavan-api-with-playlist.vercel.app/api/songs/${seed.id}/suggestions?limit=${limit}`, {
+    headers: { 'User-Agent': UA, Accept: 'application/json' },
+    signal: AbortSignal.timeout(6_000),
+  });
+  if (!res.ok) throw new Error(`JioSaavn suggestions failed (${res.status})`);
+  const data = (await res.json()) as { data?: RelaySuggestion[] };
+  return (data.data ?? []).flatMap((s): Track[] => {
+    const artist = (s.artists?.primary ?? []).map((a) => a.name ?? '').filter(Boolean).join(', ');
+    const img = s.image?.at(-1);
+    const thumb = img?.url ?? img?.link ?? '';
+    if (!s.name || !artist) return [];
+    return [
+      {
+        videoId: '',
+        title: unescapeHtml(s.name),
+        artist: unescapeHtml(artist),
+        album: s.album?.name ? unescapeHtml(s.album.name) : null,
+        thumbnailUrl: /^https:\/\/[a-z0-9.-]+\.saavncdn\.com\//i.test(thumb) ? thumb : '',
+        durationSec: Number(s.duration ?? 0) || 0,
+      },
+    ];
+  });
+}
+
 /** A playable 320 kbps (or best available) URL for a song, plus the headers the CDN wants. */
 async function mediaUrl(song: SaavnSong): Promise<string[]> {
   if (song.directUrl) return [song.directUrl];
