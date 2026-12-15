@@ -1,6 +1,7 @@
 import fsp from 'node:fs/promises';
 import type { AudioFormat } from '@hush/shared';
 import { config } from '../config.ts';
+import { prisma } from '../db.ts';
 import { knownTrack, type TrackInfo } from '../lib/trackInfo.ts';
 import { findOnJioSaavn, saavnDownload } from './jiosaavn.ts';
 import type { AudioDownload, AudioInfo, AudioSource } from './SourceAdapter.ts';
@@ -14,8 +15,20 @@ export const audioStats = { jiosaavn: 0, youtube: 0, lookupMisses: 0 };
 const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | null> =>
   Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms).unref())]);
 
+/**
+ * Title, artist and length for the JioSaavn lookup. The saved library row comes before YouTube: after a
+ * restart the in-memory catalogue is empty, and where YouTube blocks the server (Render) videoMeta
+ * fails too, so songs played from a playlist or history would otherwise find nothing.
+ */
 async function infoFor(videoId: string): Promise<TrackInfo | null> {
-  return knownTrack(videoId) ?? (await videoMeta(videoId).catch(() => null));
+  const known = knownTrack(videoId);
+  if (known) return known;
+  // Before asking YouTube: on a blocked server that takes ~30 s to fail, far past the lookup budget.
+  const row = await prisma.track
+    .findUnique({ where: { videoId }, select: { title: true, artist: true, durationSec: true } })
+    .catch(() => null);
+  if (row?.title && row.durationSec) return row;
+  return videoMeta(videoId).catch(() => null);
 }
 
 /**
