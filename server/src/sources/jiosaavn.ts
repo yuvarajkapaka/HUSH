@@ -17,8 +17,9 @@ const HEADERS = {
   'User-Agent': UA,
   Accept: 'application/json, text/plain, */*',
   Referer: 'https://www.jiosaavn.com/',
-  // Which languages search should favour.
-  Cookie: 'L=hindi%2Cenglish%2Ctelugu%2Ctamil%2Cpunjabi%2Cmalayalam%2Ckannada%2Cbengali%2Cmarathi; DL=english',
+  // Which languages search should favour; cc=in asks for the Indian catalogue even from a server
+  // abroad (Render is in Singapore, where JioSaavn otherwise hides most English songs).
+  Cookie: 'L=hindi%2Cenglish%2Ctelugu%2Ctamil%2Cpunjabi%2Cmalayalam%2Ckannada%2Cbengali%2Cmarathi; DL=english; cc=in',
 };
 const MIN_SCORE = 0.75;
 const MAX_DURATION_DIFF = 4;
