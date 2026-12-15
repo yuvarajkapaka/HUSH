@@ -95,17 +95,26 @@ function queryFor(info: TrackInfo): string {
 
 const matchCache = new TtlCache<string, SaavnSong | null>(20_000, 12 * 3_600_000);
 
-/** The JioSaavn song that is the same recording as `info`, or null. */
-export async function findOnJioSaavn(info: TrackInfo): Promise<SaavnSong | null> {
-  const key = `${normalize(info.title)}|${normalize(info.artist)}|${info.durationSec}`;
+/** Loose matching: a stricter title/artist bar, and the length only has to be in the same ballpark. */
+const LOOSE_MIN_SCORE = 0.85;
+const LOOSE_MAX_DURATION_DIFF = 90;
+
+/**
+ * The JioSaavn song that is the same recording as `info`, or null.
+ * `loose` is the last resort when YouTube can't play the video at all (cloud servers are often
+ * blocked): a music video with an intro or outro then still finds the song itself.
+ */
+export async function findOnJioSaavn(info: TrackInfo, { loose = false }: { loose?: boolean } = {}): Promise<SaavnSong | null> {
+  const key = `${loose ? 'loose|' : ''}${normalize(info.title)}|${normalize(info.artist)}|${info.durationSec}`;
   if (matchCache.get(key) !== undefined) return matchCache.get(key) ?? null;
   const want: Track = { videoId: 'want', title: bareTitle(info), artist: info.artist, album: null, thumbnailUrl: '', durationSec: info.durationSec };
   let best: { song: SaavnSong; score: number } | null = null;
   for (const song of await search(queryFor(info))) {
     // Length must be known on both sides and nearly identical: that's what makes it the same recording.
-    if (!info.durationSec || !song.durationSec || Math.abs(info.durationSec - song.durationSec) > MAX_DURATION_DIFF) continue;
-    const score = scoreCandidate(want, { ...want, videoId: song.id, title: song.title, artist: song.artist, durationSec: song.durationSec });
-    if (score >= MIN_SCORE && score > (best?.score ?? 0)) best = { song, score };
+    const maxDiff = loose ? LOOSE_MAX_DURATION_DIFF : MAX_DURATION_DIFF;
+    if (!info.durationSec || !song.durationSec || Math.abs(info.durationSec - song.durationSec) > maxDiff) continue;
+    const score = scoreCandidate(want, { ...want, videoId: song.id, title: song.title, artist: song.artist, durationSec: loose ? info.durationSec : song.durationSec });
+    if (score >= (loose ? LOOSE_MIN_SCORE : MIN_SCORE) && score > (best?.score ?? 0)) best = { song, score };
   }
   matchCache.set(key, best?.song ?? null);
   return best?.song ?? null;

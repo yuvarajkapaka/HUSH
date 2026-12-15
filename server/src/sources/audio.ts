@@ -45,9 +45,10 @@ function layeredDownload(videoId: string, format: AudioFormat, destFile: string)
   };
 
   const done = (async () => {
+    let meta: TrackInfo | null = null;
     const song = await withTimeout(
       (async () => {
-        const meta = await infoFor(videoId);
+        meta = await infoFor(videoId);
         return meta ? findOnJioSaavn(meta) : null;
       })().catch((e: unknown) => {
         console.warn(`[audio] JioSaavn lookup failed for ${videoId}: ${e instanceof Error ? e.message : e}`);
@@ -73,8 +74,28 @@ function layeredDownload(videoId: string, format: AudioFormat, destFile: string)
     } else {
       audioStats.lookupMisses++;
     }
-    audioStats.youtube++;
-    return run(youtube.getAudioStream(videoId, format, destFile));
+    const yt = youtube.getAudioStream(videoId, format, destFile);
+    const ytOk = await yt.info.then(
+      () => true,
+      () => false,
+    );
+    if (ytOk || aborted || !meta) {
+      if (ytOk) audioStats.youtube++;
+      return run(yt);
+    }
+
+    // YouTube refused (common on cloud servers): a looser JioSaavn match beats no song at all.
+    const loose = await findOnJioSaavn(meta, { loose: true }).catch(() => null);
+    if (loose && loose.id !== song?.id) {
+      await fsp.rm(destFile, { force: true }).catch(() => {});
+      const dl = saavnDownload(loose, format, destFile);
+      if (await dl.info.then(() => true, () => false)) {
+        audioStats.jiosaavn++;
+        console.log(`[audio] ${videoId}: YouTube unavailable, JioSaavn close match ("${loose.title}" – ${loose.artist})`);
+        return run(dl);
+      }
+    }
+    return run(yt); // fails with YouTube's error
   })();
   done.catch((e: unknown) => rejectInfo(e instanceof Error ? e : new Error(String(e))));
 
