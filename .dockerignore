@@ -1,7 +1,9 @@
 **/node_modules
 .git
 .env
-android
+android/*
+# ...except the Android trust file, which the server serves at /.well-known/assetlinks.json
+!android/assetlinks.json
 Hush.apk
 client/dist
 server/cache
