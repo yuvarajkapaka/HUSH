@@ -28,7 +28,8 @@ COPY --chown=node shared/package.json shared/
 COPY --chown=node client/package.json client/
 COPY --chown=node server/package.json server/prisma.config.ts server/
 COPY --chown=node server/prisma server/prisma
-RUN npm ci --no-audit --no-fund
+# --include=dev: NODE_ENV=production would skip Vite (builds the app) and tsx (runs the server).
+RUN npm ci --include=dev --no-audit --no-fund
 
 COPY --chown=node . .
 RUN npm run build -w client && mkdir -p /app/data
