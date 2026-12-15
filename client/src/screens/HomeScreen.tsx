@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import { trackKey } from '@hush/shared';
 import { api } from '../api/client.ts';
 import { AccountSheet } from '../components/AccountSheet.tsx';
+import { AppDownloadCard } from '../components/AppDownloadCard.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { EmptyState } from '../components/EmptyState.tsx';
 import { HeroCard } from '../components/HeroCard.tsx';
@@ -51,6 +52,7 @@ export function HomeScreen() {
       <div className="mt-4 px-5 lg:hidden">
         <ModeSwitch id="home" className="w-fit" />
       </div>
+      <AppDownloadCard className="mt-5 px-5 lg:max-w-md" />
 
       {recent[0] && (
         <div className="mt-6">

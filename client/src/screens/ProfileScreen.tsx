@@ -7,7 +7,8 @@ import { AccountSheet } from '../components/AccountSheet.tsx';
 import { Artwork } from '../components/Artwork.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { EmptyState } from '../components/EmptyState.tsx';
-import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, HistoryIcon } from '../components/icons.tsx';
+import { AppDownloadCard } from '../components/AppDownloadCard.tsx';
+import { ChevronLeftIcon, ChevronRightIcon, HistoryIcon } from '../components/icons.tsx';
 import { TrackListSkeleton } from '../components/Skeleton.tsx';
 import { TrackRow } from '../components/TrackRow.tsx';
 import { clockTime, dayLabel, listeningTime } from '../lib/format.ts';
@@ -84,25 +85,7 @@ export function ProfileScreen() {
         <Stat label="Liked songs" value={profile?.stats.liked} />
       </motion.dl>
 
-      {/* Android app download, hidden inside the app itself */}
-      {sessionStorage.getItem('hush-in-app') !== '1' && (
-        <div className="mt-5 px-5">
-          <a
-            href="/hush.apk"
-            download="Hush.apk"
-            className="press flex items-center gap-3.5 rounded-[18px] border border-white/[0.05] bg-white/[0.04] px-4 py-3.5 transition-colors hover:bg-white/[0.07]"
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/15 text-accent">
-              <DownloadIcon size={20} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-medium">Get the Android app</span>
-              <span className="block text-[13px] text-muted">Full screen, plays in the background · APK, 0.5 MB</span>
-            </span>
-            <ChevronRightIcon size={20} className="text-muted" />
-          </a>
-        </div>
-      )}
+      <AppDownloadCard className="mt-5 px-5" />
 
       {/* Top artists */}
       {!!profile?.topArtists.length && (
