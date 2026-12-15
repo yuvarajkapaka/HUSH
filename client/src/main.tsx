@@ -17,6 +17,9 @@ if (import.meta.env.DEV) {
   );
 }
 
+// The Android app (a TWA) opens the site with an android-app:// referrer on launch only, so remember it for the session.
+if (document.referrer.startsWith('android-app://')) sessionStorage.setItem('hush-in-app', '1');
+
 const root = document.getElementById('root');
 if (!root) throw new Error('#root missing');
 

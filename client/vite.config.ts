@@ -34,7 +34,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/index.html',
         // The API, live sockets and the invite gate must always hit the server.
-        navigateFallbackDenylist: [/^\/api\//, /^\/socket\.io\//, /^\/invite/],
+        navigateFallbackDenylist: [/^\/api\//, /^\/socket\.io\//, /^\/invite/, /\.apk$/],
         runtimeCaching: [
           {
             // Artwork: immutable per URL, so cache-first keeps offline playlists looking right.
