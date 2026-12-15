@@ -170,7 +170,8 @@ export function inviteGate(req: Request, res: Response, next: NextFunction): voi
     res.status(401).json({ error: 'Invite code required', code: 'invite_required' });
     return;
   }
-  const isPage = req.method === 'GET' && !/\.[a-z0-9]+$/i.test(req.path);
+  // Files pass so the invite page can load its own assets, except the Android APK, which is for invited people only.
+  const isPage = req.method === 'GET' && (!/\.[a-z0-9]+$/i.test(req.path) || /\.apk$/i.test(req.path));
   if (isPage) return res.redirect(`/invite?next=${encodeURIComponent(req.originalUrl)}`);
   next();
 }
