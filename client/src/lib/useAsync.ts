@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { onServerAwake } from './serverWake.ts';
 
 type State<T> = { status: 'loading'; data: T | null } | { status: 'done'; data: T } | { status: 'error'; data: T | null };
 
@@ -18,5 +19,8 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): State<T> & {
       alive = false;
     };
   }, [run, nonce]);
+  // Failed while the server was asleep: try again once it's up.
+  const failed = state.status === 'error';
+  useEffect(() => (failed ? onServerAwake(() => setNonce((n) => n + 1)) : undefined), [failed]);
   return { ...state, reload: () => setNonce((n) => n + 1) };
 }

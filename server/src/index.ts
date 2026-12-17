@@ -44,6 +44,11 @@ app.get('/.well-known/assetlinks.json', (_req, res) => {
   if (!fs.existsSync(assetLinks)) return void res.status(404).end();
   res.type('application/json').sendFile(assetLinks);
 });
+// "Are you awake?" for the app (it shows "Waking Hush up…" while this is slow) and Render's health check.
+// Says nothing about the user or the server, so it sits before the invite gate.
+app.get('/api/ping', (_req, res) => {
+  res.set('Cache-Control', 'no-store').status(204).end();
+});
 app.use(inviteRouter);
 app.use(inviteGate);
 app.use(express.json({ limit: '100kb' }));

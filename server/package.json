@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --watch --watch-preserve-output --import tsx src/index.ts",
     "start": "cross-env NODE_ENV=production node --import tsx src/index.ts",
+    "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate deploy && prisma generate",
     "db:dev": "prisma migrate dev",
@@ -16,6 +17,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
     "cross-env": "^10.1.0",
+    "esbuild": "^0.28.2",
     "prisma": "^7.10.1",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2"

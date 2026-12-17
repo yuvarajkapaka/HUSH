@@ -7,7 +7,7 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    healthCheckPath: /invite
+    healthCheckPath: /api/ping
     envVars:
       - key: HF_TOKEN
         sync: false # you paste a Hugging Face Write token in the Render dashboard
