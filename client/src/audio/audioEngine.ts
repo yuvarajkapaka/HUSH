@@ -48,6 +48,9 @@ function loadEq(): EqSettings {
   return FLAT;
 }
 
+/** How long after an interruption (call, another app's video) coming back to Hush still resumes the music. */
+const RESUME_WINDOW_MS = 60 * 60 * 1000;
+
 /** For a downloaded song, a promise of its audio; null (synchronously) to stream it. */
 type OfflineSource = (videoId: string) => Promise<Blob | null> | null;
 
@@ -79,6 +82,36 @@ class AudioEngine {
     this.format = this.el.canPlayType('audio/webm; codecs="opus"') ? 'opus' : 'm4a';
     // Keep pitch natural when Jam nudges the rate by ±3%.
     this.el.preservesPitch = true;
+
+    // A pause we didn't ask for (a phone call, another app's video) is an interruption, not a stop.
+    // The browser resumes by itself after short ones like calls; otherwise we pick up again when Hush is back on screen.
+    this.el.addEventListener('pause', () => {
+      if (this.wantPlay && !this.el.ended && !this.el.error) this.interruptedAt = Date.now();
+    });
+    this.el.addEventListener('play', () => {
+      this.interruptedAt = 0;
+      if (this.ctx?.state === 'suspended') void this.ctx.resume();
+    });
+    const onBack = () => {
+      if (document.visibilityState === 'visible') this.resumeAfterInterruption();
+    };
+    document.addEventListener('visibilitychange', onBack);
+    window.addEventListener('focus', onBack);
+    window.addEventListener('pageshow', onBack);
+  }
+
+  /** When the last interruption ended; 0 if none is pending. */
+  private interruptedAt = 0;
+
+  private resumeAfterInterruption(): void {
+    if (!this.interruptedAt || !this.wantPlay || !this.el.paused || !this.currentId) return;
+    // Long gone (a film, the night): don't surprise anyone with music.
+    if (Date.now() - this.interruptedAt > RESUME_WINDOW_MS) {
+      this.interruptedAt = 0;
+      this.wantPlay = false;
+      return;
+    }
+    void this.play().catch(() => {});
   }
 
   get videoId(): string | null {
@@ -134,6 +167,7 @@ class AudioEngine {
   }
 
   unload(): void {
+    this.wantPlay = false;
     this.currentId = null;
     this.el.pause();
     this.el.removeAttribute('src');

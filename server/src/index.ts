@@ -17,6 +17,7 @@ import { musicRouter } from './routes/music.ts';
 import { cache } from './services.ts';
 import { stopExtractor } from './lib/warmExtractor.ts';
 import { attachJam } from './jam/socket.ts';
+import { warmJioSaavn } from './sources/jiosaavn.ts';
 
 if (inviteEnabled() && !inviteRotates && normalizeCode(inviteCode).length < 8) {
   console.warn('[hush] INVITE_CODE is short and easy to guess. Leave it empty to get a fresh random code on every start.');
@@ -89,6 +90,7 @@ const server = http.createServer(app);
 const io = attachJam(server, inviteEnabled() ? { authorize: hasInvite } : {});
 server.listen(config.port, () => {
   startBackups();
+  warmJioSaavn(); // so the first song after a wake doesn't wait on sleeping relays
   console.log(`[hush] server listening on http://localhost:${config.port}`);
   if (inviteEnabled()) {
     console.log(`\n  Invite code: ${inviteCode}${inviteRotates ? '   (new every start; people already in stay in)' : ''}\n`);
@@ -97,7 +99,7 @@ server.listen(config.port, () => {
   }
   void getHealth().then((h) =>
     console.log(
-      `[hush] yt-dlp ${h.ytdlp.version ?? 'MISSING'} · deno ${h.deno.version ?? 'MISSING'} · invite ${inviteEnabled() ? 'on' : 'OFF'}${config.isProd ? ' · serving client/dist' : ''}`,
+      `[hush] yt-dlp ${h.ytdlp.version ?? 'MISSING'} · deno ${h.deno.version ?? 'MISSING'} · invite ${inviteEnabled() ? 'on' : 'OFF'}${config.youtubeAudio ? '' : ' · YouTube audio off'}${config.isProd ? ' · serving client/dist' : ''}`,
     ),
   );
 });

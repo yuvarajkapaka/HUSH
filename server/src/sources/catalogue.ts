@@ -1,5 +1,6 @@
 import { SPOTIFY_ID_RE, type AlbumResult, type SearchType, type Track } from '@hush/shared';
 import { HttpError } from '../lib/http.ts';
+import { youtubeUsable } from '../lib/youtubeAccess.ts';
 import { TtlCache } from '../lib/ttlCache.ts';
 import { saavnSuggestions } from './jiosaavn.ts';
 import { resolveSpotifyTrack } from './matcher.ts';
@@ -92,6 +93,8 @@ export const catalogue = {
     return preferSpotify(
       () => spotify.radio(seed),
       async () => {
+        // YouTube Music's "up next" is refused wherever YouTube blocks the server (Render).
+        if (!youtubeUsable()) return saavnRadio(seed);
         try {
           const tracks = await youtubeCatalogue.radio(seed);
           if (tracks.length) return tracks;

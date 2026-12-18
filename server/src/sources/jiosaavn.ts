@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import type { AudioFormat, Track } from '@hush/shared';
 import type { TrackInfo } from '../lib/trackInfo.ts';
+import { config } from '../config.ts';
 import { TtlCache } from '../lib/ttlCache.ts';
 import { normalize, scoreCandidate } from './matcher.ts';
 import type { AudioDownload, AudioInfo } from './SourceAdapter.ts';
@@ -75,9 +76,9 @@ async function search(query: string): Promise<SaavnSong[]> {
 }
 
 /**
- * Public JioSaavn relays running in India (the same ones PulseWave uses). Asked only when JioSaavn
- * itself finds nothing, which is what happens from servers abroad: JioSaavn hides most English
- * songs outside India. Only the song search goes through them; audio still comes from JioSaavn's CDN.
+ * Public JioSaavn relays running in India (the same ones PulseWave uses), asked alongside JioSaavn
+ * itself: from servers abroad JioSaavn hides most English songs. Only the song search goes through
+ * them; audio still comes from JioSaavn's CDN.
  */
 const RELAYS = ['https://jiosaavn-api-privatecvc2.vercel.app/search/songs', 'https://jiosavan-api-with-playlist.vercel.app/api/search/songs'];
 const CDN_URL = /^https:\/\/aac\.saavncdn\.com\/[\w/-]+\.mp4$/;
@@ -91,38 +92,40 @@ type RelaySong = {
   downloadUrl?: { quality?: string; link?: string; url?: string }[];
 };
 
-async function relaySearch(query: string): Promise<SaavnSong[]> {
-  for (const base of RELAYS) {
-    try {
-      const res = await fetch(`${base}?${new URLSearchParams({ query, limit: '10' })}`, {
-        headers: { 'User-Agent': UA, Accept: 'application/json' },
-        signal: AbortSignal.timeout(4_000),
-      });
-      if (!res.ok) continue;
-      const data = (await res.json()) as { data?: { results?: RelaySong[] } };
-      const songs = (data.data?.results ?? []).flatMap((r): SaavnSong[] => {
-        const best = r.downloadUrl?.at(-1);
-        const url = best?.link ?? best?.url ?? '';
-        if (!r.id || !r.name || !CDN_URL.test(url)) return [];
-        const artist = r.primaryArtists ?? (r.artists?.primary ?? []).map((a) => a.name ?? '').filter(Boolean).join(', ');
-        return [
-          {
-            id: r.id,
-            title: unescapeHtml(r.name),
-            artist: unescapeHtml(artist),
-            durationSec: Number(r.duration ?? 0) || 0,
-            encryptedUrl: '',
-            has320: /_320\.mp4$/.test(url),
-            directUrl: url,
-          },
-        ];
-      });
-      if (songs.length) return songs;
-    } catch {
-      // next relay
-    }
-  }
-  return [];
+async function relaySearch(base: string, query: string): Promise<SaavnSong[]> {
+  const res = await fetch(`${base}?${new URLSearchParams({ query, limit: '10' })}`, {
+    headers: { 'User-Agent': UA, Accept: 'application/json' },
+    // Vercel relays take ~3 s to wake up; they're asked in parallel, so a generous limit costs nothing.
+    signal: AbortSignal.timeout(7_000),
+  });
+  if (!res.ok) throw new Error(`relay ${new URL(base).hostname} failed (${res.status})`);
+  const data = (await res.json()) as { data?: { results?: RelaySong[] } };
+  return (data.data?.results ?? []).flatMap((r): SaavnSong[] => {
+    const best = r.downloadUrl?.at(-1);
+    const url = best?.link ?? best?.url ?? '';
+    if (!r.id || !r.name || !CDN_URL.test(url)) return [];
+    const artist = r.primaryArtists ?? (r.artists?.primary ?? []).map((a) => a.name ?? '').filter(Boolean).join(', ');
+    return [
+      {
+        id: r.id,
+        title: unescapeHtml(r.name),
+        artist: unescapeHtml(artist),
+        durationSec: Number(r.duration ?? 0) || 0,
+        encryptedUrl: '',
+        has320: /_320\.mp4$/.test(url),
+        directUrl: url,
+      },
+    ];
+  });
+}
+
+let relaysWarmedAt = 0;
+
+/** Wakes the relays (Vercel functions sleep) when someone is likely to press play soon. */
+export function warmJioSaavn(): void {
+  if (!config.jiosaavn || Date.now() - relaysWarmedAt < 4 * 60_000) return;
+  relaysWarmedAt = Date.now();
+  for (const base of RELAYS) void relaySearch(base, 'hits').catch(() => {});
 }
 
 /** Video-title noise that isn't part of the song's name. */
@@ -147,7 +150,43 @@ function queryFor(info: TrackInfo): string {
   return `${bareTitle(info)} ${artist}`.replace(/\s+/g, ' ').trim();
 }
 
-const matchCache = new TtlCache<string, SaavnSong | null>(20_000, 12 * 3_600_000);
+/**
+ * Search results per query from every source: JioSaavn itself and each relay, all asked at once.
+ * A source that failed (timeout, outage) drops the entry, so the next play asks again instead of
+ * the song counting as "not on JioSaavn" for hours.
+ */
+type Lookup = Promise<SaavnSong[]>;
+const lookupCache = new TtlCache<string, Lookup[]>(5_000, 6 * 3_600_000);
+
+function lookups(query: string): Lookup[] {
+  const hit = lookupCache.get(query);
+  if (hit) return hit;
+  const all = [search(query), ...RELAYS.map((base) => relaySearch(base, query))];
+  lookupCache.set(query, all);
+  for (const p of all) {
+    p.catch(() => {
+      if (lookupCache.get(query) === all) lookupCache.delete(query);
+    });
+  }
+  return all;
+}
+
+/** The first match any source yields, without waiting for slower ones; null once all came up empty. */
+function firstMatch(sources: Lookup[], pick: (songs: SaavnSong[]) => SaavnSong | null): Promise<SaavnSong | null> {
+  return new Promise((resolve) => {
+    let left = sources.length;
+    for (const source of sources) {
+      source
+        .then((songs) => {
+          const song = pick(songs);
+          if (song) resolve(song);
+        }, () => {})
+        .finally(() => {
+          if (--left === 0) resolve(null);
+        });
+    }
+  });
+}
 
 /** Loose matching: a stricter title/artist bar, and the length only has to be in the same ballpark. */
 const LOOSE_MIN_SCORE = 0.85;
@@ -156,13 +195,11 @@ const LOOSE_MAX_DURATION_DIFF = 90;
 /**
  * The JioSaavn song that is the same recording as `info`, or null.
  * `loose` is the last resort when YouTube can't play the video at all (cloud servers are often
- * blocked): a music video with an intro or outro then still finds the song itself.
+ * blocked): a music video with an intro or outro then still finds the song itself. It reuses the
+ * strict lookup's search results, so it costs no extra requests.
  */
-export async function findOnJioSaavn(info: TrackInfo, { loose = false }: { loose?: boolean } = {}): Promise<SaavnSong | null> {
-  const key = `${loose ? 'loose|' : ''}${normalize(info.title)}|${normalize(info.artist)}|${info.durationSec}`;
-  if (matchCache.get(key) !== undefined) return matchCache.get(key) ?? null;
+export function findOnJioSaavn(info: TrackInfo, { loose = false }: { loose?: boolean } = {}): Promise<SaavnSong | null> {
   const want: Track = { videoId: 'want', title: bareTitle(info), artist: info.artist, album: null, thumbnailUrl: '', durationSec: info.durationSec };
-  const query = queryFor(info);
   const pick = (songs: SaavnSong[]): SaavnSong | null => {
     let best: { song: SaavnSong; score: number } | null = null;
     for (const song of songs) {
@@ -174,12 +211,7 @@ export async function findOnJioSaavn(info: TrackInfo, { loose = false }: { loose
     }
     return best?.song ?? null;
   };
-  // Start the relay search alongside, so a miss on JioSaavn itself costs no extra time.
-  const relay = relaySearch(query);
-  relay.catch(() => {});
-  const found = pick(await search(query).catch(() => [])) ?? pick(await relay);
-  matchCache.set(key, found);
-  return found;
+  return firstMatch(lookups(queryFor(info)), pick);
 }
 
 type RelaySuggestion = {

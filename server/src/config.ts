@@ -59,6 +59,11 @@ export const config = {
   ytdlpPath: process.env.YTDLP_PATH ?? null,
   /** JioSaavn first for audio (320 kbps AAC), YouTube as the fallback. JIOSAAVN=off for YouTube only. */
   jiosaavn: (process.env.JIOSAAVN ?? 'on').trim().toLowerCase() !== 'off',
+  /**
+   * Whether to try YouTube for audio at all. Off by default on Render, whose IPs Google blocks outright:
+   * there every attempt only burns ~30 s before failing. YOUTUBE_AUDIO=on|off overrides.
+   */
+  youtubeAudio: (process.env.YOUTUBE_AUDIO ?? (process.env.RENDER ? 'off' : 'on')).trim().toLowerCase() !== 'off',
   spotifyClientId: (process.env.SPOTIFY_CLIENT_ID ?? '').trim(),
   spotifyClientSecret: (process.env.SPOTIFY_CLIENT_SECRET ?? '').trim(),
   clientDist: path.join(REPO_ROOT, 'client', 'dist'),

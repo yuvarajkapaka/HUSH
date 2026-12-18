@@ -8,6 +8,8 @@ import { parseCatalogueTrack } from '../lib/validate.ts';
 import { extractLimit, searchLimit, streamLimit } from '../lib/limits.ts';
 import { warmUp } from '../lib/warmExtractor.ts';
 import { catalogue } from '../sources/catalogue.ts';
+import { warmJioSaavn } from '../sources/jiosaavn.ts';
+import { youtubeUsable } from '../lib/youtubeAccess.ts';
 
 export const musicRouter = Router();
 
@@ -18,7 +20,9 @@ function formatOf(req: Request): AudioFormat {
 }
 
 musicRouter.get('/search', searchLimit, async (req, res) => {
-  warmUp(); // someone searching will likely press play soon
+  // Someone searching will likely press play soon.
+  if (youtubeUsable()) warmUp();
+  warmJioSaavn();
   const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 200) : '';
   const type = (SEARCH_TYPES as readonly string[]).includes(String(req.query.type))
     ? (req.query.type as SearchType)

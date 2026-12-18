@@ -20,6 +20,10 @@ export class TtlCache<K, V> {
     return hit.value;
   }
 
+  delete(key: K): void {
+    this.map.delete(key);
+  }
+
   set(key: K, value: V): void {
     this.map.delete(key);
     this.map.set(key, { value, expires: Date.now() + this.ttlMs });
