@@ -3,10 +3,13 @@ import { isResolved, sameTrack, type Track } from '@hush/shared';
 import { api } from '../api/client.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
 import { ensureResolved } from '../lib/resolve.ts';
+import { similarSongs } from '../lib/similar.ts';
 import { consumeEndOfSong } from './sleepStore.ts';
 import { useUi } from './uiStore.ts';
 
 export type RepeatMode = 'off' | 'all' | 'one';
+/** The queue panel's two lists: what's coming, and suggestions like the current song. */
+export type QueueTab = 'queue' | 'similar';
 
 /** Queue entries carry their own id so the same song can appear twice (and Reorder keys stay stable). */
 export interface QueueEntry {
@@ -50,6 +53,7 @@ interface PlayerState {
   repeat: RepeatMode;
   nowPlayingOpen: boolean;
   queueOpen: boolean;
+  queueTab: QueueTab;
   error: string | null;
 
   playTracks(tracks: Track[], startIndex?: number, opts?: { shuffle?: boolean }): void;
@@ -66,7 +70,15 @@ interface PlayerState {
   removeFromQueue(uid: string): void;
   reorderUpcoming(upcoming: QueueEntry[]): void;
   setNowPlayingOpen(open: boolean): void;
-  setQueueOpen(open: boolean): void;
+  /** Opens on Up next unless told otherwise. */
+  setQueueOpen(open: boolean, tab?: QueueTab): void;
+  setQueueTab(tab: QueueTab): void;
+  /**
+   * Makes sure something is queued after the current song, fetching "radio" songs if not.
+   * Called while a song plays, so the next one is ready before it ends: on a phone with the screen off,
+   * a request made in the silence after a song often never finishes, and the music just stops.
+   */
+  ensureUpNext(): void;
 }
 
 let uidCounter = 0;
@@ -119,18 +131,43 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     );
   };
 
-  /** Appends "radio" songs related to `seed` when the queue runs dry. */
-  const extendWithRadio = async (seed: Track): Promise<boolean> => {
-    try {
-      const queued = get().queue.map((e) => e.track);
-      const more = (await api.radio(seed)).filter((t) => !queued.some((q) => sameTrack(q, t))).slice(0, 25);
-      if (!more.length) return false;
-      const entries = more.map(entry);
-      set((s) => ({ queue: [...s.queue, ...entries], original: [...s.original, ...entries] }));
-      return true;
-    } catch {
-      return false;
-    }
+  /** Bumped whenever a new queue replaces the old one, so a late radio answer can't land in the wrong queue. */
+  let queueGen = 0;
+  let radioReq: { id: string; gen: number; p: Promise<boolean> } | null = null;
+  let radioFailed: { id: string; at: number } | null = null;
+
+  /** Appends "radio" songs related to `seed` when the queue runs dry. One request per seed at a time. */
+  const extendWithRadio = (seed: Track): Promise<boolean> => {
+    if (radioReq && radioReq.id === seed.videoId && radioReq.gen === queueGen) return radioReq.p;
+    const gen = queueGen;
+    const p = (async () => {
+      try {
+        const songs = await similarSongs(seed);
+        if (gen !== queueGen) return false; // the person started something else meanwhile
+        const queued = get().queue.map((e) => e.track);
+        const more = songs.filter((t) => !queued.some((q) => sameTrack(q, t))).slice(0, 25);
+        if (!more.length) throw new Error('no radio songs');
+        const entries = more.map(entry);
+        set((s) => ({ queue: [...s.queue, ...entries], original: [...s.original, ...entries] }));
+        radioFailed = null;
+        return true;
+      } catch {
+        radioFailed = { id: seed.videoId, at: Date.now() };
+        return false;
+      }
+    })();
+    radioReq = { id: seed.videoId, gen, p };
+    void p.finally(() => {
+      if (radioReq?.p === p) radioReq = null;
+    });
+    return p;
+  };
+
+  /** A new queue: forget any radio request made for the old one. */
+  const newQueue = () => {
+    queueGen++;
+    radioReq = null;
+    radioFailed = null;
   };
 
   return {
@@ -145,6 +182,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     repeat: 'off',
     nowPlayingOpen: false,
     queueOpen: false,
+    queueTab: 'queue',
     error: null,
 
     playTracks(tracks, startIndex = 0, opts = {}) {
@@ -159,6 +197,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         for (const t of tracks.slice(startIndex + 1)) remote.addToQueue(t);
         return;
       }
+      newQueue();
       const entries = tracks.map(entry);
       const first = entries[startIndex] as QueueEntry;
       const rest = entries.filter((_, i) => i !== startIndex);
@@ -206,10 +245,19 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       if (s.repeat === 'all' && s.queue.length) return start(0);
       const seed = currentTrack(s);
       if (!seed || !isResolved(seed)) return set({ isPlaying: false });
-      void extendWithRadio(seed).then((added) => {
-        if (added) start(get().index + 1);
-        else set({ isPlaying: false });
-      });
+      const gen = queueGen;
+      const tryRadio = async (attempt: number): Promise<void> => {
+        const added = await extendWithRadio(seed);
+        if (gen !== queueGen) return; // something else is playing now
+        if (added) return start(get().index + 1);
+        if (attempt === 0) {
+          window.setTimeout(() => void tryRadio(1), 3000);
+          return;
+        }
+        set({ isPlaying: false });
+        useUi.getState().showToast("Couldn't find more songs to play");
+      };
+      void tryRadio(0);
     },
 
     previous() {
@@ -299,7 +347,20 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     },
 
     setNowPlayingOpen: (open) => set({ nowPlayingOpen: open, queueOpen: open ? get().queueOpen : false }),
-    setQueueOpen: (open) => set({ queueOpen: open }),
+    // The tab only changes on opening, so the panel doesn't flip lists while it slides away.
+    setQueueOpen: (open, tab = 'queue') => set(open ? { queueOpen: true, queueTab: tab } : { queueOpen: false }),
+    setQueueTab: (tab) => set({ queueTab: tab }),
+
+    ensureUpNext() {
+      if (remote) return; // in a Jam the server decides what plays next
+      const s = get();
+      if (s.repeat !== 'off' || s.index < s.queue.length - 1) return;
+      const seed = currentTrack(s);
+      if (!seed || !isResolved(seed)) return;
+      // Just failed for this song? Give the server a moment rather than asking on every tick.
+      if (radioFailed?.id === seed.videoId && Date.now() - radioFailed.at < 20_000) return;
+      void extendWithRadio(seed);
+    },
   };
 });
 
@@ -312,6 +373,8 @@ let prefetchedFor: string | null = null;
 function maybePrefetch(): void {
   const s = usePlayer.getState();
   const d = audioEngine.duration || s.duration;
+  // Nothing queued after this song (the radio request failed, or never ran)? Get some while it still plays.
+  if (audioEngine.currentTime > 10 && !isRemote()) s.ensureUpNext();
   if (!d || audioEngine.currentTime / d < 0.7) return;
   const cur = currentTrack(s);
   const nextEntry = s.queue[s.index + 1] ?? (s.repeat === 'all' ? s.queue[0] : undefined);

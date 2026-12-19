@@ -25,9 +25,10 @@ libraryRouter.use(mine);
 /* ------------------------------------------------------------------ */
 
 const quickPickCache = new TtlCache<string, Track[]>(500, 10 * 60_000);
+/** The last picks that worked for each person, shown when the music source is having a bad moment. */
+const lastGoodPicks = new TtlCache<string, Track[]>(500, 24 * 60 * 60_000);
 
-mine.get('/home', async (_req, res) => {
-  const userId = userIdOf(res);
+async function recentlyPlayedBy(userId: string): Promise<Track[]> {
   const history = await prisma.history.findMany({
     where: { userId },
     orderBy: { playedAt: 'desc' },
@@ -42,22 +43,44 @@ mine.get('/home', async (_req, res) => {
     recentlyPlayed.push(toTrack(h.track));
     if (recentlyPlayed.length >= 12) break;
   }
+  return recentlyPlayed;
+}
 
-  const seed = recentlyPlayed[0]?.videoId ?? null;
-  const cacheKey = `${userId}:${seed ?? 'none'}`;
-  let quickPicks: Track[] = quickPickCache.get(cacheKey) ?? [];
+const pickKey = (userId: string, recentlyPlayed: Track[]) => `${userId}:${recentlyPlayed[0]?.videoId ?? 'none'}`;
+
+/**
+ * The home feed answers from the database alone, so it's instant; quick picks (a slow catalogue call)
+ * come from GET /home/picks, which the app asks for alongside. Cached picks are included here when we have them.
+ */
+mine.get('/home', async (_req, res) => {
+  const userId = userIdOf(res);
+  const recentlyPlayed = await recentlyPlayedBy(userId);
+  const feed: HomeFeed = { recentlyPlayed, quickPicks: quickPickCache.get(pickKey(userId, recentlyPlayed)) ?? [] };
+  res.json(feed);
+});
+
+mine.get('/home/picks', async (_req, res) => {
+  const userId = userIdOf(res);
+  const recentlyPlayed = await recentlyPlayedBy(userId);
+  const key = pickKey(userId, recentlyPlayed);
+  let quickPicks = quickPickCache.get(key) ?? [];
   if (!quickPicks.length) {
     try {
-      const recent = recentlyPlayed[0];
-      const picks = recent ? await catalogue.radio(recent) : await catalogue.discover();
+      const seed = recentlyPlayed[0];
+      const picks = seed ? await catalogue.radio(seed) : await catalogue.discover();
       quickPicks = picks.filter((t) => !recentlyPlayed.some((r) => sameTrack(r, t))).slice(0, 12);
-      quickPickCache.set(cacheKey, quickPicks);
     } catch {
-      /* the feed still works without suggestions */
+      /* fall back below */
+    }
+    // Only remember real answers: an empty one is usually a source hiccup, so the next visit tries again.
+    if (quickPicks.length) {
+      quickPickCache.set(key, quickPicks);
+      lastGoodPicks.set(userId, quickPicks);
+    } else {
+      quickPicks = lastGoodPicks.get(userId) ?? [];
     }
   }
-  const feed: HomeFeed = { recentlyPlayed, quickPicks };
-  res.json(feed);
+  res.json(quickPicks);
 });
 
 mine.post('/history', async (req, res) => {

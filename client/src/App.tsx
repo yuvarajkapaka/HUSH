@@ -10,6 +10,7 @@ import { Sidebar } from './components/desktop/Sidebar.tsx';
 import { useIsDesktop } from './hooks/useIsDesktop.ts';
 import { useScrollMemory } from './hooks/useScrollMemory.ts';
 import { api } from './api/client.ts';
+import { onServerAwake } from './lib/serverWake.ts';
 import { installMediaSession } from './audio/mediaSession.ts';
 import { MiniPlayer } from './components/MiniPlayer.tsx';
 import { NowPlaying } from './components/NowPlaying.tsx';
@@ -49,16 +50,42 @@ export function App() {
     const me = useUser.getState().user;
     if (!me) return;
     // Re-register on every launch so a reset database heals itself, then load the library.
-    void api
-      .register({ id: me.id, name: me.name, avatarColor: me.avatarColor })
-      .then((fresh) => {
+    // If the server is asleep or unreachable, keep trying (with backoff, and as soon as it wakes),
+    // or Library and the hearts would stay empty until a reload.
+    let alive = true;
+    let done = false;
+    let syncing = false;
+    let retry = 0;
+    let delay = 2000;
+    const sync = async () => {
+      if (!alive || done || syncing) return;
+      syncing = true;
+      clearTimeout(retry);
+      try {
+        const fresh = await api.register({ id: me.id, name: me.name, avatarColor: me.avatarColor });
         if (fresh.hasPin !== me.hasPin) useUser.getState().setUser({ ...me, hasPin: fresh.hasPin });
-        return useLibrary.getState().load();
-      })
-      .catch(() => {});
+        await useLibrary.getState().load();
+        done = true;
+      } catch {
+        if (alive) retry = window.setTimeout(() => void sync(), delay);
+        delay = Math.min(delay * 2, 30_000);
+      } finally {
+        syncing = false;
+      }
+    };
+    void sync();
+    const offAwake = onServerAwake(() => void sync());
+    const onOnline = () => void sync();
+    window.addEventListener('online', onOnline);
     // Refreshed mid-Jam? Rejoin quietly.
     const code = rememberedRoom();
     if (code) void useJam.getState().join(code);
+    return () => {
+      alive = false;
+      clearTimeout(retry);
+      offAwake();
+      window.removeEventListener('online', onOnline);
+    };
   }, [userId]);
 
   if (!user)

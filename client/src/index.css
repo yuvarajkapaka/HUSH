@@ -53,10 +53,13 @@ button {
   cursor: pointer;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  border-radius: 8px;
+/* In the base layer so utilities (outline-none, focus-within rings) can override it.
+   No border-radius here: outlines follow each element's own corners, and forcing 8px squared off pills on focus. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 /* Thin, quiet scrollbars */

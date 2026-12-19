@@ -81,6 +81,16 @@ async function saavnRadio(seed: Track): Promise<Track[]> {
   return tracks;
 }
 
+/** Last-resort Up Next: the artist's songs from the normal search, minus the seed. */
+async function artistRadio(seed: Track): Promise<Track[]> {
+  const artist = seed.artist.split(',')[0]?.trim();
+  if (!artist) return [];
+  const res = await catalogue.search(artist, 'songs');
+  if (res.type !== 'songs') return [];
+  const title = seed.title.toLowerCase();
+  return res.items.filter((t) => t.videoId !== seed.videoId && t.title.toLowerCase() !== title).slice(0, 20);
+}
+
 export const catalogue = {
   search(q: string, type: SearchType): Promise<SearchResults> {
     return preferSpotify(
@@ -89,21 +99,28 @@ export const catalogue = {
     );
   },
 
-  radio(seed: Track): Promise<Track[]> {
-    return preferSpotify(
+  async radio(seed: Track): Promise<Track[]> {
+    const tracks = await preferSpotify(
       () => spotify.radio(seed),
       async () => {
         // YouTube Music's "up next" is refused wherever YouTube blocks the server (Render).
-        if (!youtubeUsable()) return saavnRadio(seed);
-        try {
-          const tracks = await youtubeCatalogue.radio(seed);
-          if (tracks.length) return tracks;
-        } catch (e) {
-          console.warn(`[radio] YouTube Music up next failed (${e instanceof Error ? e.message.slice(0, 120) : e}); using JioSaavn suggestions`);
+        if (youtubeUsable()) {
+          try {
+            const tracks = await youtubeCatalogue.radio(seed);
+            if (tracks.length) return tracks;
+          } catch (e) {
+            console.warn(`[radio] YouTube Music up next failed (${e instanceof Error ? e.message.slice(0, 120) : e}); using JioSaavn suggestions`);
+          }
         }
-        return saavnRadio(seed);
+        return saavnRadio(seed).catch((e: unknown) => {
+          console.warn(`[radio] JioSaavn suggestions failed (${e instanceof Error ? e.message.slice(0, 120) : e})`);
+          return [];
+        });
       },
-    );
+    ).catch(() => [] as Track[]);
+    if (tracks.length) return tracks;
+    // No suggestions at all (seed not on JioSaavn, a relay down): keep the music going with more by the same artist.
+    return artistRadio(seed).catch(() => []);
   },
 
   discover(): Promise<Track[]> {

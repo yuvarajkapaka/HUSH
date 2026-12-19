@@ -66,6 +66,8 @@ export const api = {
   login: (name: string, pin: string) => request<User>('/account/login', { method: 'POST', ...json({ name, pin }) }),
   setPin: (pin: string) => request<User>('/account/pin', { method: 'POST', ...json({ pin }) }),
   home: () => request<HomeFeed>('/home'),
+  /** Quick picks on their own: they need a slow catalogue call, so Home doesn't wait for them. */
+  homePicks: () => request<Track[]>('/home/picks'),
   recordPlay: (track: Track) => request<void>('/history', { method: 'POST', ...json({ track }) }),
   history: (before?: string) => request<HistoryPage>(`/history${before ? `?before=${enc(before)}` : ''}`),
   removeHistory: (id: string) => request<void>(`/history/${enc(id)}`, { method: 'DELETE' }),

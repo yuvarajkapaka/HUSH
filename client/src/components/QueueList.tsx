@@ -1,15 +1,23 @@
 import { Reorder, useDragControls } from 'motion/react';
-import { currentTrack, usePlayer, type QueueEntry } from '../stores/playerStore.ts';
+import { currentTrack, usePlayer, type QueueEntry, type QueueTab } from '../stores/playerStore.ts';
 import { Artwork } from './Artwork.tsx';
 import { EmptyState } from './EmptyState.tsx';
 import { CloseIcon, GripIcon, QueueIcon } from './icons.tsx';
+import { Segmented } from './Segmented.tsx';
+import { SimilarList } from './SimilarList.tsx';
 
-/** "Up next" with drag-to-reorder (Motion Reorder). */
+const TABS: { value: QueueTab; label: string }[] = [
+  { value: 'queue', label: 'Up next' },
+  { value: 'similar', label: 'Similar songs' },
+];
+
+/** "Up next" with drag-to-reorder (Motion Reorder), and suggestions like the current song. */
 export function QueueList() {
   const queue = usePlayer((s) => s.queue);
   const index = usePlayer((s) => s.index);
   const now = usePlayer(currentTrack);
-  const { reorderUpcoming, jumpTo, removeFromQueue } = usePlayer.getState();
+  const tab = usePlayer((s) => s.queueTab);
+  const { reorderUpcoming, jumpTo, removeFromQueue, setQueueTab } = usePlayer.getState();
   const upcoming = queue.slice(index + 1);
 
   return (
@@ -26,8 +34,12 @@ export function QueueList() {
           </div>
         </div>
       )}
-      <h3 className="px-5 pb-1 text-[13px] font-medium text-muted">Up next</h3>
-      {upcoming.length === 0 ? (
+      <div className="px-4 pb-2">
+        <Segmented id="queue-tab" options={TABS} value={tab} onChange={setQueueTab} />
+      </div>
+      {tab === 'similar' ? (
+        <SimilarList />
+      ) : upcoming.length === 0 ? (
         <EmptyState icon={<QueueIcon />} title="Queue is clear" body="When this song ends we'll keep the music going with similar songs." />
       ) : (
         <Reorder.Group

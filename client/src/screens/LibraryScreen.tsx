@@ -23,8 +23,8 @@ export function LibraryScreen() {
 
   return (
     <div className="px-5 pt-[max(env(safe-area-inset-top),20px)]">
-      <header className="mb-5 flex items-center justify-between">
-        <h1 className="text-[28px] font-semibold">Library</h1>
+      <header className="mb-5 flex items-center justify-between lg:pt-4">
+        <h1 className="text-[28px] font-semibold lg:text-[40px]">Library</h1>
         <button
           type="button"
           aria-label="New playlist"
@@ -38,7 +38,7 @@ export function LibraryScreen() {
       <button
         type="button"
         onClick={() => setImporting(true)}
-        className="mb-4 flex w-full items-center justify-center gap-2 rounded-[14px] bg-card py-3 text-[14px] font-medium text-text active:bg-card-hi"
+        className="press mb-4 flex w-full items-center justify-center gap-2 rounded-[14px] bg-card py-3 text-[14px] font-medium text-text transition-colors hover:bg-card-hi active:bg-card-hi lg:w-auto lg:rounded-full lg:px-5 lg:py-2.5"
       >
         <span className="h-2 w-2 rounded-full bg-[#1ed760]" aria-hidden="true" />
         Import a Spotify playlist
@@ -97,7 +97,7 @@ export function LibraryScreen() {
 function LibraryRow({ to, title, subtitle, cover }: { to: string; title: string; subtitle: string; cover: React.ReactNode }) {
   return (
     <motion.li variants={listItem}>
-      <Link to={to} className="flex items-center gap-4 rounded-[16px] p-1.5 transition-colors active:bg-card">
+      <Link to={to} className="flex items-center gap-4 rounded-[16px] p-1.5 transition-colors hover:bg-card active:bg-card">
         {cover}
         <div className="min-w-0">
           <div className="truncate text-[16px] font-medium">{title}</div>

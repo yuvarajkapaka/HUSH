@@ -21,7 +21,7 @@ export function JamLanding() {
 
   return (
     <div className="px-5 pt-[max(env(safe-area-inset-top),20px)]">
-      <h1 className="text-[28px] font-semibold">Jam</h1>
+      <h1 className="text-[28px] font-semibold lg:pt-4 lg:text-[40px]">Jam</h1>
       <p className="mt-1 text-[15px] leading-relaxed text-muted">Listen together, in sync. Everyone hears the same second of the same song.</p>
 
       {room && (

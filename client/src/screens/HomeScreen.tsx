@@ -32,9 +32,13 @@ export function HomeScreen() {
   const playTracks = usePlayer((s) => s.playTracks);
   const playTrack = usePlayer((s) => s.playTrack);
   const feed = useAsync(() => api.home(), []);
+  // Asked for alongside the feed, so Recently played never waits on the (slower) suggestions.
+  const pickReq = useAsync(() => api.homePicks(), []);
   const recent = feed.data?.recentlyPlayed ?? [];
-  const picks = feed.data?.quickPicks ?? [];
+  const cachedPicks = feed.data?.quickPicks ?? [];
+  const picks = pickReq.data?.length ? pickReq.data : cachedPicks;
   const loading = feed.status === 'loading' && !feed.data;
+  const picksLoading = !picks.length && (loading || pickReq.status === 'loading');
   const [accountOpen, setAccountOpen] = useState(false);
 
   return (
@@ -103,7 +107,7 @@ export function HomeScreen() {
       <section className="mt-9 px-5">
         <h2 className="mb-1 text-[18px] font-semibold lg:text-[20px]">Quick picks</h2>
         <p className="mb-2 text-[13px] text-muted">{recent.length ? 'Based on what you played last' : 'Popular right now'}</p>
-        {loading ? (
+        {picksLoading ? (
           <TrackListSkeleton rows={6} />
         ) : picks.length ? (
           <motion.ul variants={staggerList} initial="hidden" animate="show" className="lg:grid lg:grid-cols-2 lg:gap-x-8">
@@ -112,7 +116,19 @@ export function HomeScreen() {
             ))}
           </motion.ul>
         ) : (
-          <EmptyState title="No picks right now" body="The music source is quiet. Pull up search instead." />
+          <EmptyState
+            title="No picks right now"
+            body="Couldn't fetch suggestions this time."
+            action={
+              <button
+                type="button"
+                onClick={pickReq.reload}
+                className="press rounded-full bg-card px-5 py-2.5 text-[14px] font-semibold text-text transition-colors hover:bg-card-hi"
+              >
+                Try again
+              </button>
+            }
+          />
         )}
       </section>
       <AccountSheet open={accountOpen} onClose={() => setAccountOpen(false)} />

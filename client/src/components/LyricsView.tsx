@@ -1,13 +1,13 @@
 import { spring } from '../lib/motion.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { LyricLine, Track } from '@hush/shared';
 import { audioEngine } from '../audio/audioEngine.ts';
 import { useLyrics } from '../hooks/useLyrics.ts';
 import { usePlayer } from '../stores/playerStore.ts';
 
-/** Synced lyrics: the current line lights up and stays centred; tap a line to jump there. */
-export function LyricsView({ track }: { track: Track }) {
+/** Synced lyrics: the current line lights up and stays centred; tap a line to jump there. `fallback` fills the space when there are none. */
+export function LyricsView({ track, fallback }: { track: Track; fallback?: ReactNode }) {
   const { status, lyrics } = useLyrics(track);
 
   if (status === 'loading') {
@@ -20,6 +20,7 @@ export function LyricsView({ track }: { track: Track }) {
     );
   }
   if (!lyrics || (!lyrics.synced?.length && !lyrics.plain)) {
+    if (fallback) return fallback;
     return (
       <div className="grid h-full place-items-center text-center text-[15px] text-muted">
         {lyrics?.instrumental ? 'Instrumental — just listen.' : 'No lyrics found for this song.'}

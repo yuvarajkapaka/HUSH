@@ -15,7 +15,7 @@ export function AppDownloadCard({ className = '' }: { className?: string }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium">Get the Android app</span>
-          <span className="block text-[13px] text-muted">Full screen, plays in the background · APK, 0.5 MB</span>
+          <span className="block text-[13px] text-muted">Plays in the background · 0.5 MB</span>
         </span>
         <ChevronRightIcon size={20} className="text-muted" />
       </a>

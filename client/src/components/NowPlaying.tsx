@@ -17,6 +17,8 @@ import { LikeButton } from './LikeButton.tsx';
 import { PlayPauseButton } from './PlayPauseButton.tsx';
 import { QueueList } from './QueueList.tsx';
 import { Scrubber } from './Scrubber.tsx';
+import { SimilarList } from './SimilarList.tsx';
+import { UpNextPeek } from './UpNextPeek.tsx';
 import { Visualizer } from './Visualizer.tsx';
 
 
@@ -117,7 +119,7 @@ export function NowPlaying() {
     <>
       <div className="mb-4 flex items-center gap-3">
         <motion.div key={track.videoId} className="min-w-0 flex-1" variants={materialize} initial="hidden" animate="show">
-          <h2 className={`truncate font-semibold ${desktop ? 'text-[28px]' : 'text-[22px]'}`}>{track.title}</h2>
+          <h2 className={`font-semibold ${desktop ? 'line-clamp-2 text-[28px] leading-tight' : 'truncate text-[22px]'}`}>{track.title}</h2>
           <p className={`truncate text-muted ${desktop ? 'text-[17px]' : 'text-[15px]'}`}>{track.artist}</p>
         </motion.div>
         <LikeButton track={track} />
@@ -141,6 +143,7 @@ export function NowPlaying() {
           {repeat === 'one' ? <RepeatOneIcon size={21} /> : <RepeatIcon size={21} />}
         </ToggleButton>
       </div>
+      <UpNextPeek className="mt-4" />
     </>
   );
 
@@ -168,15 +171,25 @@ export function NowPlaying() {
         </motion.div>
         <div className="relative mx-auto grid min-h-0 w-full max-w-[1320px] flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-16 px-12 pb-8">
           {/* The cover takes whatever height the controls leave, so nothing is cut off on short laptop screens. */}
-          <div className="mx-auto w-full max-w-[clamp(220px,calc(100dvh-390px),460px)]">
-            {art}
+          {/* The title and controls keep a comfortable width even when a short screen shrinks the cover. */}
+          <div className="mx-auto w-full max-w-[440px]">
+            <div className="mx-auto w-full max-w-[clamp(220px,calc(100dvh-490px),440px)]">{art}</div>
             <motion.div variants={npRise}>
-              <Visualizer className="mt-4 h-8 w-full [@media(max-height:760px)]:hidden" />
+              <Visualizer className="mt-4 h-8 w-full [@media(max-height:800px)]:hidden" />
               <div className="mt-5">{details}</div>
             </motion.div>
           </div>
           <motion.div className="relative h-full min-h-0 py-6" variants={npRise}>
-            <LyricsView track={track} />
+            <LyricsView
+              track={track}
+              fallback={
+                <div className="flex h-full flex-col">
+                  <h3 className="px-5 text-[18px] font-semibold">Similar songs</h3>
+                  <p className="mb-3 px-5 text-[13px] text-muted">No lyrics for this one, so here's what goes well with it.</p>
+                  <SimilarList />
+                </div>
+              }
+            />
           </motion.div>
         </div>
         {sheets}
@@ -222,15 +235,15 @@ export function NowPlaying() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
           >
-            <div className="mx-auto w-full max-w-[min(420px,48vh)]">
+            <div className="mx-auto w-full max-w-[clamp(180px,calc(100dvh-446px),420px)]">
               {art}
-              <Visualizer className="mt-6 h-10 w-full" />
+              <Visualizer className="mt-6 h-10 w-full [@media(max-height:700px)]:hidden" />
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="relative px-7 pb-[calc(var(--safe-bottom)+28px)]">{details}</div>
+      <div className="relative px-7 pb-[calc(var(--safe-bottom)+20px)]">{details}</div>
       {sheets}
     </motion.section>
   );

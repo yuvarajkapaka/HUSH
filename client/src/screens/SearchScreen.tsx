@@ -33,23 +33,6 @@ export function SearchScreen() {
   const query = useDebounced(input.trim(), 300);
   const [result, setResult] = useState<SearchResponse | null>(null);
   const [status, setStatus] = useState<Status>('idle');
-  const [sourceNote, setSourceNote] = useState<string | null>(null);
-
-  // Spotify keys set but Spotify refusing (e.g. no Premium): say where results come from meanwhile.
-  useEffect(() => {
-    api
-      .health()
-      .then((h) => {
-        if (h.spotify.configured && h.catalogue === 'youtube') {
-          setSourceNote(
-            /premium/i.test(h.spotify.error ?? '')
-              ? 'Showing YouTube Music results: Spotify needs Premium on the account that owns the app. Hush switches to Spotify by itself once it works.'
-              : 'Showing YouTube Music results while Spotify is unavailable.',
-          );
-        }
-      })
-      .catch(() => {});
-  }, []);
   const [recent, setRecent] = useState(getRecentSearches);
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
@@ -126,7 +109,7 @@ export function SearchScreen() {
     <div className="px-5 pt-[max(env(safe-area-inset-top),20px)]">
       <h1 className="mb-4 text-[28px] font-semibold lg:pt-4 lg:text-[40px]">Search</h1>
 
-      <label className="flex h-12 items-center gap-3 rounded-[14px] bg-card px-4 text-muted focus-within:text-text">
+      <label className="flex h-12 items-center gap-3 rounded-[14px] bg-card px-4 text-muted ring-accent/60 transition-shadow focus-within:text-text focus-within:ring-2">
         <SearchIcon size={20} />
         <input
           ref={inputRef}
@@ -144,8 +127,6 @@ export function SearchScreen() {
           </button>
         )}
       </label>
-
-      {sourceNote && <p className="mt-2 px-1 text-[12px] leading-snug text-faint">{sourceNote}</p>}
 
       <div className="mt-4 mb-2">
         <Segmented id="search-type" options={TYPES} value={type} onChange={setType} />
