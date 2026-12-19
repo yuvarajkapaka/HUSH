@@ -57,6 +57,35 @@ function overlap(a: string, b: string): number {
   return common / Math.min(ta.size, tb.size);
 }
 
+/**
+ * A word by its sound, roughly: the same Indian name or lyric is romanised many ways
+ * (Ilaiyaraaja / Ilayaraja, Vanthu / Vandhu, Enn / En). Short words keep their consonants, as
+ * "bad" and "bat" would otherwise meet.
+ */
+function soundOf(word: string): string {
+  let w = word.replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/y/g, 'i').replace(/w/g, 'v');
+  if (word.length >= 4) w = w.replace(/[td]h?/g, 't').replace(/sh/g, 's').replace(/ph/g, 'f').replace(/([bcgjk])h/g, '$1').replace(/h$/, '');
+  return w.replace(/(.)\1+/g, '$1');
+}
+const soundsOf = (s: string): string => s.split(' ').map(soundOf).join(' ');
+
+/** At most one letter added, dropped or changed. */
+function withinOneEdit(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return Math.max(a.length, b.length) - i - j <= 1;
+}
+
+/** The same person, allowing for spelling. Short names must sound identical. */
+function sameArtist(a: string, b: string): boolean {
+  const x = soundsOf(a).replace(/ /g, '');
+  const y = soundsOf(b).replace(/ /g, '');
+  return x === y || (Math.min(x.length, y.length) >= 6 && withinOneEdit(x, y));
+}
+
 function variantMismatch(spTitle: string, ytTitle: string): boolean {
   const sp = ` ${normalize(spTitle)} `;
   const yt = ` ${normalize(ytTitle)} `;
@@ -64,9 +93,10 @@ function variantMismatch(spTitle: string, ytTitle: string): boolean {
 }
 
 function artistsOf(s: string): string[] {
-  return normalize(s)
-    .split(/\s*(?:,| and | x | feat | ft | with )\s*/)
-    .map((a) => a.trim())
+  // Split before normalising, which drops the commas.
+  return s
+    .split(/\s*(?:[,&;•]| and | x | feat\.? | ft\.? | with )\s*/i)
+    .map(normalize)
     .filter(Boolean);
 }
 
@@ -80,8 +110,10 @@ export function scoreCandidate(sp: Track, yt: Track): number {
   const durScore = sp.durationSec && yt.durationSec ? (diff <= 2 ? 1 : diff <= 5 ? 0.75 : 0.4) : 0.5;
   const spArtists = artistsOf(sp.artist);
   const ytArtistText = normalize(`${yt.artist} ${yt.title}`);
-  const artistScore = spArtists.some((a) => ytArtistText.includes(a)) ? 1 : overlap(normalize(sp.artist), normalize(yt.artist));
-  const titleScore = overlap(coreTitle(sp.title), coreTitle(yt.title));
+  const artistScore = spArtists.some((a) => ytArtistText.includes(a)) || artistsOf(yt.artist).some((b) => spArtists.some((a) => sameArtist(a, b))) ? 1 : overlap(normalize(sp.artist), normalize(yt.artist));
+  const spTitle = coreTitle(sp.title);
+  const ytTitle = coreTitle(yt.title);
+  const titleScore = Math.max(overlap(spTitle, ytTitle), overlap(soundsOf(spTitle), soundsOf(ytTitle)));
   if (titleScore < 0.5) return 0;
 
   return titleScore * 0.4 + artistScore * 0.3 + durScore * 0.3;

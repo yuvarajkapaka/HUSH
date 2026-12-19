@@ -66,11 +66,16 @@ function layeredDownload(videoId: string, format: AudioFormat, destFile: string)
   const trySaavn = async (song: NonNullable<Awaited<ReturnType<typeof findOnJioSaavn>>>, how: string): Promise<AudioDownload | null> => {
     const dl = saavnDownload(song, format, destFile);
     current = dl;
-    if (await dl.info.then(() => true, () => false)) {
+    const failed = await dl.info.then(
+      () => null,
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
+    );
+    if (failed === null) {
       audioStats.jiosaavn++;
       console.log(`[audio] ${videoId}: JioSaavn ${how} ${song.has320 ? '320' : '160'} kbps ("${song.title}" – ${song.artist})`);
       return dl;
     }
+    console.warn(`[audio] ${videoId}: found on JioSaavn ("${song.title}") but couldn't download it: ${failed}`);
     await fsp.rm(destFile, { force: true }).catch(() => {});
     return null;
   };
@@ -120,6 +125,7 @@ function layeredDownload(videoId: string, format: AudioFormat, destFile: string)
       if (dl) return run(dl);
     }
     if (yt) return run(yt); // fails with YouTube's error
+    if (song) throw new Error(`JioSaavn has "${song.title}" but its file server isn't answering`);
     throw new Error(meta ? `"${meta.title}" isn't on JioSaavn, and YouTube is unavailable on this server` : 'Song details unknown');
   })();
   done.catch((e: unknown) => rejectInfo(e instanceof Error ? e : new Error(String(e))));

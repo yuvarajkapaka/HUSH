@@ -166,6 +166,16 @@ class AudioEngine {
     });
   }
 
+  /** Fetches the current song again after it failed, carrying on from where it was. */
+  retry(): void {
+    const id = this.currentId;
+    if (!id) return;
+    const at = this.el.currentTime;
+    this.currentId = null;
+    this.load(id, at);
+    if (this.wantPlay) void this.play().catch(() => {});
+  }
+
   unload(): void {
     this.wantPlay = false;
     this.currentId = null;

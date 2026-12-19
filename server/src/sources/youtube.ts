@@ -33,6 +33,7 @@ interface LooseItem {
   subtitle?: LooseText;
   thumbnails?: LooseThumb[];
   thumbnail?: LooseThumb[] | { contents?: LooseThumb[] };
+  flex_columns?: { title?: LooseText }[];
 }
 
 let client: Promise<Innertube> | null = null;
@@ -59,10 +60,16 @@ function durationOf(item: LooseItem): number {
   return Math.round(item.duration?.seconds ?? 0);
 }
 
+/** The artist's name, or '' if the item doesn't say. */
 function artistOf(item: LooseItem): string {
   if (item.artists?.length) return item.artists.map((a) => a.name).join(', ');
   if (typeof item.author === 'string') return item.author;
-  return item.author?.name ?? 'Unknown artist';
+  if (item.author?.name) return item.author.name;
+  // Artists without a YouTube Music page (common for regional songs) are only in the row's second line:
+  // "Anuradha Sriram, Karthik • Thotti Jaya • 5:34".
+  const parts = text(item.flex_columns?.[1]?.title).split(' • ');
+  if (/^(song|video)$/i.test(parts[0] ?? '')) parts.shift();
+  return parts.length >= 3 && /^\d+(:\d\d)+$/.test(parts.at(-1) ?? '') ? (parts[0] ?? '').trim() : '';
 }
 
 function toTrack(item: LooseItem, fallback?: Partial<Track>): Track | null {
@@ -311,7 +318,7 @@ export const youtubeCatalogue = {
       const res = await api.music.search(query, { type: 'album' });
       const items: AlbumResult[] = (res.albums?.contents ?? []).map((n) => {
         const a = loose(n);
-        return { id: a.id ?? '', title: text(a.title), artist: artistOf(a), year: a.year ?? null, thumbnailUrl: bestThumb(a) };
+        return { id: a.id ?? '', title: text(a.title), artist: artistOf(a) || 'Unknown artist', year: a.year ?? null, thumbnailUrl: bestThumb(a) };
       });
       result = { type, items: items.filter((a) => a.id && a.title) };
     }
@@ -348,7 +355,7 @@ export const youtubeCatalogue = {
     const album = await (await yt()).music.getAlbum(id);
     const header = loose(album.header);
     const cover = bestThumb(header);
-    const artist = artistOf(header);
+    const artist = artistOf(header) || 'Unknown artist';
     const meta: AlbumResult = { id, title: text(header.title), artist, year: header.year ?? null, thumbnailUrl: cover };
     const tracks = album.contents.map((n) => toTrack(loose(n), { artist, album: meta.title, thumbnailUrl: cover })).filter(nonNull);
     return { album: meta, tracks };

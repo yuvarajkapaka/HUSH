@@ -408,7 +408,35 @@ audioEngine.on('ended', () => {
   if (!isRemote() && consumeEndOfSong()) return; // sleep timer: stop here
   usePlayer.getState().next(true);
 });
+
+/** The song that last failed, and how many have failed in a row: a server that's down shouldn't burn through the queue. */
+let failedId: string | null = null;
+let failuresInARow = 0;
+const MAX_SKIPS = 3;
+
+audioEngine.on('timeupdate', () => {
+  if (audioEngine.currentTime > 1 && !audioEngine.paused) failuresInARow = 0;
+});
 audioEngine.on('error', () => {
-  if (!audioEngine.videoId) return;
+  const id = audioEngine.videoId;
+  if (!id) return;
+  // Often just a hiccup: ask once more before giving up on the song.
+  if (failedId !== id) {
+    failedId = id;
+    usePlayer.setState({ isBuffering: true });
+    window.setTimeout(() => audioEngine.videoId === id && audioEngine.retry(), 1200);
+    return;
+  }
+  failedId = null;
+  const s = usePlayer.getState();
+  const track = currentTrack(s);
+  const wanted = s.isPlaying;
   usePlayer.setState({ isBuffering: false, isPlaying: false, error: "This song couldn't be loaded" });
+  if (isRemote() || !wanted || !track) return; // a Jam moves on with the room
+  if (++failuresInARow > MAX_SKIPS) {
+    useUi.getState().showToast("Songs aren't loading right now. Try again in a moment.");
+    return;
+  }
+  useUi.getState().showToast(`“${track.title}” isn't available, playing the next one`);
+  s.next();
 });

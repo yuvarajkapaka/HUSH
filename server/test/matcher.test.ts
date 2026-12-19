@@ -48,3 +48,16 @@ test('covers, live versions and remixes are rejected', () => {
 test('a different song by the same artist is rejected', () => {
   assert.ok(scoreCandidate(sp('Blinding Lights', 'The Weeknd', 200), yt('Save Your Tears', 'The Weeknd', 200)) < MIN_SCORE);
 });
+
+test('the same names romanised differently still match', () => {
+  const same: [Track, Track][] = [
+    [sp('Thendral Vanthu Theendumbothu', 'Ilayaraja', 323), yt('Thendral Vandhu Theendumbothu', 'Ilaiyaraaja, S. Janaki', 321)],
+    [sp('Uyire En Uyire', 'Anuradha Sriram, Bombay Jayshree, Karthik', 334), yt('Uyire Enn Uyire', 'Harris Jayaraj, Bombay Jayashri', 333)],
+  ];
+  for (const [a, b] of same) assert.ok(scoreCandidate(a, b) >= 0.75, `${b.title}: ${scoreCandidate(a, b)}`);
+});
+
+test('spelling slack does not join different artists or words', () => {
+  assert.ok(scoreCandidate(sp('Kesariya', 'Arijit Singh', 268), yt('Kesariya', 'Amrit Singh', 268)) < 0.9);
+  assert.equal(scoreCandidate(sp('Bad', 'Michael Jackson', 247), yt('Bat', 'Michael Jackson', 247)), 0);
+});
