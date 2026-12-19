@@ -128,7 +128,7 @@ export interface Profile {
   user: { id: string; name: string; avatarColor: string; createdAt: string; hasPin: boolean };
   stats: {
     plays: number;
-    /** Approximate: every play counted at full length. */
+    /** Music actually heard, measured while it plays (see client/src/lib/listening.ts). */
     minutes: number;
     songs: number;
     artists: number;

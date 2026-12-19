@@ -6,7 +6,7 @@ import { requireUser, toTrack, userIdOf } from '../lib/users.ts';
 
 /** Your profile (stats, top artists and songs) and your full listening history. */
 export const meRouter = Router();
-meRouter.use(['/profile', '/history'], requireUser);
+meRouter.use(['/profile', '/history', '/listening'], requireUser);
 
 const PAGE = 50;
 /** Stats look at your most recent plays; plenty for a personal app, and keeps the query cheap. */
@@ -51,26 +51,42 @@ meRouter.delete('/history/:id', async (req, res) => {
 /** Clear all of your history. */
 meRouter.delete('/history', async (_req, res) => {
   const userId = userIdOf(res);
-  await prisma.history.deleteMany({ where: { userId } });
+  await prisma.$transaction([
+    prisma.history.deleteMany({ where: { userId } }),
+    // Devices keep their running totals, so remember where they stood instead of deleting them.
+    prisma.$executeRaw`UPDATE "Listening" SET "cleared" = "seconds" WHERE "userId" = ${userId}`,
+  ]);
+  res.status(204).end();
+});
+
+/** A device's running total of seconds heard. It only ever grows, so late or repeated reports are harmless. */
+meRouter.post('/listening', async (req, res) => {
+  const userId = userIdOf(res);
+  const { device, seconds } = (req.body ?? {}) as { device?: unknown; seconds?: unknown };
+  if (typeof device !== 'string' || !/^[0-9a-f-]{36}$/i.test(device)) throw new HttpError(400, 'Bad device id');
+  if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 0 || seconds > 1e9) throw new HttpError(400, 'Bad listening time');
+  await prisma.$executeRaw`
+    INSERT INTO "Listening" ("userId", "deviceId", "seconds") VALUES (${userId}, ${device}, ${seconds})
+    ON CONFLICT ("userId", "deviceId") DO UPDATE SET "seconds" = MAX("seconds", excluded."seconds")`;
   res.status(204).end();
 });
 
 meRouter.get('/profile', async (_req, res) => {
   const userId = userIdOf(res);
-  const [user, liked, playlists, plays, history] = await Promise.all([
+  const [user, liked, playlists, plays, listened, history] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, avatarColor: true, createdAt: true, pinHash: true } }),
     prisma.like.count({ where: { userId } }),
     prisma.playlist.count({ where: { userId } }),
     prisma.history.count({ where: { userId } }),
+    prisma.listening.aggregate({ where: { userId }, _sum: { seconds: true, cleared: true } }),
     prisma.history.findMany({ where: { userId }, orderBy: { playedAt: 'desc' }, take: STATS_WINDOW, include: { track: true } }),
   ]);
   if (!user) throw new HttpError(401, 'Unknown user');
 
-  let seconds = 0;
+  const seconds = (listened._sum.seconds ?? 0) - (listened._sum.cleared ?? 0);
   const tracks = new Map<string, { track: Track; plays: number }>();
   const artists = new Map<string, ArtistStat>();
   for (const h of history) {
-    seconds += h.track.durationSec;
     const t = tracks.get(h.videoId);
     if (t) t.plays++;
     else tracks.set(h.videoId, { track: toTrack(h.track), plays: 1 });
@@ -86,7 +102,7 @@ meRouter.get('/profile', async (_req, res) => {
 
   const body: Profile = {
     user: { id: user.id, name: user.name, avatarColor: user.avatarColor, createdAt: user.createdAt.toISOString(), hasPin: !!user.pinHash },
-    stats: { plays, minutes: Math.round(seconds / 60), songs: tracks.size, artists: artists.size, liked, playlists },
+    stats: { plays, minutes: Math.floor(seconds / 60), songs: tracks.size, artists: artists.size, liked, playlists },
     topArtists: [...artists.values()].sort(byPlays).slice(0, 8),
     topTracks: [...tracks.values()].sort(byPlays).slice(0, 5),
   };

@@ -12,6 +12,7 @@ import { useScrollMemory } from './hooks/useScrollMemory.ts';
 import { api } from './api/client.ts';
 import { onServerAwake } from './lib/serverWake.ts';
 import { installMediaSession } from './audio/mediaSession.ts';
+import { installListening, reportListening } from './lib/listening.ts';
 import { MiniPlayer } from './components/MiniPlayer.tsx';
 import { NowPlaying } from './components/NowPlaying.tsx';
 import { TabBar } from './components/TabBar.tsx';
@@ -41,6 +42,7 @@ import { useUser } from './stores/userStore.ts';
 export function App() {
   const user = useUser((s) => s.user);
   useEffect(() => installMediaSession(), []);
+  useEffect(() => installListening(), []);
   useEffect(() => void useDownloads.getState().load().catch(() => {}), []);
   useAccentSync();
   useKeyboardShortcuts();
@@ -64,6 +66,7 @@ export function App() {
       try {
         const fresh = await api.register({ id: me.id, name: me.name, avatarColor: me.avatarColor });
         if (fresh.hasPin !== me.hasPin) useUser.getState().setUser({ ...me, hasPin: fresh.hasPin });
+        void reportListening().catch(() => {}); // anything heard offline or cut off last time
         await useLibrary.getState().load();
         done = true;
       } catch {

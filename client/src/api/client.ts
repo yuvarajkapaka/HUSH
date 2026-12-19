@@ -72,6 +72,9 @@ export const api = {
   history: (before?: string) => request<HistoryPage>(`/history${before ? `?before=${enc(before)}` : ''}`),
   removeHistory: (id: string) => request<void>(`/history/${enc(id)}`, { method: 'DELETE' }),
   clearHistory: () => request<void>('/history', { method: 'DELETE' }),
+  /** This device's running total of seconds heard. `keepalive` lets it finish as the app closes. */
+  reportListening: (device: string, seconds: number) =>
+    request<void>('/listening', { method: 'POST', keepalive: true, ...json({ device, seconds }) }),
   profile: () => request<Profile>('/profile'),
   likes: () => request<Track[]>('/likes'),
   like: (track: Track) => request<void>(`/likes/${enc(track.videoId)}`, { method: 'POST', ...json({ track }) }),

@@ -23,9 +23,10 @@ export function clockTime(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
-/** Listening time: "45 min", "3.5 h", "120 h". */
+/** Listening time: "45 min", "3h 25m", "120h". */
 export function listeningTime(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
-  const h = minutes / 60;
-  return `${h < 10 ? h.toFixed(1).replace(/\.0$/, '') : Math.round(h)} h`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h >= 100 || !m ? `${h}h` : `${h}h ${m}m`;
 }

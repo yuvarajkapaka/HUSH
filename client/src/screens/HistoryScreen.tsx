@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import type { HistoryEntry } from '@hush/shared';
 import { api } from '../api/client.ts';
+import { reportListening } from '../lib/listening.ts';
 import { EmptyState } from '../components/EmptyState.tsx';
 import { ChevronLeftIcon, HistoryIcon } from '../components/icons.tsx';
 import { TrackListSkeleton } from '../components/Skeleton.tsx';
@@ -70,6 +71,8 @@ export function HistoryScreen() {
     if (!confirmClear) return setConfirmClear(true);
     setConfirmClear(false);
     try {
+      // Anything heard up to now belongs to what's being cleared.
+      await reportListening().catch(() => {});
       await api.clearHistory();
       setItems([]);
       setNext(null);

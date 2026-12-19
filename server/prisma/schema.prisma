@@ -21,6 +21,7 @@ model User {
   playlists   Playlist[]
   likes       Like[]
   history     History[]
+  listening   Listening[]
 }
 
 model Track {
@@ -82,6 +83,19 @@ model History {
   playedAt DateTime @default(now())
 
   @@index([userId, playedAt])
+}
+
+/// How much music an account has heard on each device. The device reports its own running total.
+model Listening {
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The device's random id; "earlier" holds the estimate for plays from before this was measured.
+  deviceId String
+  seconds  Int
+  /// The total when history was last cleared: only what came after counts.
+  cleared  Int    @default(0)
+
+  @@id([userId, deviceId])
 }
 
 /// Cached Spotify → YouTube audio matches, so each song is only matched once.

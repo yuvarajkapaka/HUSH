@@ -12,6 +12,7 @@ import { ChevronLeftIcon, ChevronRightIcon, HistoryIcon } from '../components/ic
 import { TrackListSkeleton } from '../components/Skeleton.tsx';
 import { TrackRow } from '../components/TrackRow.tsx';
 import { clockTime, dayLabel, listeningTime } from '../lib/format.ts';
+import { reportListening } from '../lib/listening.ts';
 import { EASE_OUT, listItem, materialize, staggerList } from '../lib/motion.ts';
 import { usePlayer } from '../stores/playerStore.ts';
 import { useUser } from '../stores/userStore.ts';
@@ -27,7 +28,11 @@ export function ProfileScreen() {
   const [accountOpen, setAccountOpen] = useState(false);
 
   useEffect(() => {
-    api.profile().then(setProfile, () => setFailed(true));
+    // Send this device's latest listening first, so the time shown is right up to now.
+    reportListening()
+      .catch(() => {})
+      .then(() => api.profile())
+      .then(setProfile, () => setFailed(true));
     api.history().then(
       (p) => setRecent(p.items.slice(0, 5)),
       () => setRecent([]),
