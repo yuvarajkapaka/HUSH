@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { staggerList } from '../lib/motion.ts';
-import { trackKey, type SearchResponse, type SearchType } from '@hush/shared';
+import { trackKey, type SearchResponse, type SearchType, type Track } from '@hush/shared';
 import { api } from '../api/client.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
 import { ensureResolved } from '../lib/resolve.ts';
@@ -13,6 +13,7 @@ import { Segmented } from '../components/Segmented.tsx';
 import { TrackListSkeleton } from '../components/Skeleton.tsx';
 import { listItem, TrackRow } from '../components/TrackRow.tsx';
 import { useDebounced } from '../hooks/useDebounced.ts';
+import { useAsync } from '../lib/useAsync.ts';
 import { addRecentSearch, clearRecentSearches, getRecentSearches } from '../lib/recentSearches.ts';
 import { usePlayer } from '../stores/playerStore.ts';
 
@@ -37,6 +38,9 @@ export function SearchScreen() {
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const playTrack = usePlayer((s) => s.playTrack);
+  // Asked for once per visit, so clearing the field shows them straight away.
+  const picks = useAsync(() => api.homePicks(), []);
+  const suggestions = <Suggestions songs={picks.data ?? []} loading={picks.status === 'loading'} onPlay={playTrack} />;
 
   // Get the top song ready while the person reads the results: tapping it then starts much sooner.
   const topSong = result?.type === 'songs' ? (result.items[0] ?? null) : null;
@@ -142,6 +146,7 @@ export function SearchScreen() {
               setRecent([]);
             }}
           />
+          {suggestions}
           <BrowseMoods onPick={(q) => searchFor(q, 'songs')} />
         </>
       )}
@@ -153,7 +158,10 @@ export function SearchScreen() {
       {result && status !== 'idle' && status !== 'error' && (
         <div className={`transition-opacity duration-200 ${status === 'loading' ? 'opacity-50' : ''}`}>
           {result.items.length === 0 ? (
-            <EmptyState title="Nothing matched" body={`No ${result.type} for “${query}”. Try a different spelling.`} />
+            <>
+              <EmptyState title="Nothing matched" body={`No ${result.type} for “${query}”. Try a different spelling.`} />
+              {suggestions}
+            </>
           ) : (
             <motion.ul
               // Keyed by tab only: the staggered cascade plays when results first appear or the tab
@@ -166,7 +174,7 @@ export function SearchScreen() {
               onClick={remember}
             >
               {result.type === 'songs' &&
-                result.items.map((t) => <TrackRow key={trackKey(t)} track={t} onPlay={() => playTrack(t)} />)}
+                result.items.map((t) => <TrackRow key={trackKey(t)} track={t} clip onPlay={() => playTrack(t)} />)}
               {result.type === 'artists' &&
                 result.items.map((a) => (
                   <motion.li key={a.id} variants={listItem}>
@@ -207,6 +215,26 @@ export function SearchScreen() {
         </div>
       )}
     </div>
+  );
+}
+
+/** A few songs picked from your listening (popular ones until there's some). Hidden if there are none to show. */
+function Suggestions({ songs, loading, onPlay }: { songs: Track[]; loading: boolean; onPlay: (t: Track) => void }) {
+  if (!songs.length && !loading) return null;
+  return (
+    <section className="mt-8">
+      <h2 className="mb-1 text-[18px] font-semibold lg:text-[20px]">Suggested for you</h2>
+      <p className="mb-2 text-[13px] text-muted">Tap the headphones to hear a clip first.</p>
+      {songs.length ? (
+        <motion.ul variants={staggerList} initial="hidden" animate="show" className="lg:grid lg:grid-cols-2 lg:gap-x-8">
+          {songs.slice(0, 6).map((t) => (
+            <TrackRow key={trackKey(t)} track={t} clip onPlay={() => onPlay(t)} />
+          ))}
+        </motion.ul>
+      ) : (
+        <TrackListSkeleton rows={6} />
+      )}
+    </section>
   );
 }
 

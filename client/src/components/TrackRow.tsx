@@ -7,6 +7,7 @@ import { formatTime } from '../lib/format.ts';
 import { currentTrack, usePlayer } from '../stores/playerStore.ts';
 import { useUi } from '../stores/uiStore.ts';
 import { Artwork } from './Artwork.tsx';
+import { ClipButton } from './ClipButton.tsx';
 import { CloseIcon, MoreIcon, DownloadedIcon } from './icons.tsx';
 import { NowPlayingBars } from './NowPlayingBars.tsx';
 
@@ -18,9 +19,11 @@ interface Props {
   subtitle?: string;
   /** Shows a remove button (history). The row then leaves with a short slide and the rows below close the gap. */
   onRemove?: () => void;
+  /** Shows a button that plays a short clip of the song. */
+  clip?: boolean;
 }
 
-export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle, onRemove }: Props) {
+export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle, onRemove, clip }: Props) {
   const saved = useDownloads((s) => !!track.videoId && s.saved.has(track.videoId));
   const isCurrent = usePlayer((s) => {
     const cur = currentTrack(s);
@@ -74,6 +77,7 @@ export const TrackRow = memo(function TrackRow({ track, onPlay, subtitle, onRemo
           <CloseIcon size={18} />
         </button>
       )}
+      {clip && <ClipButton track={track} />}
       <button
         type="button"
         aria-label={`More options for ${track.title}`}
